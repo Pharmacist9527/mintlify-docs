@@ -1,12 +1,12 @@
 ---
 title: "MCP tool and API reference"
-description: "Parameters, examples, results, protocol, and backend mapping for 16 tools"
+description: "Parameters, examples, results, protocol, and backend mapping for 22 tools"
 ---
 
 <span id="mcp-tools" />
 ## MCP tool reference
 
-This page describes the 16 tools in the **1.12.1** OAuth remote MCP release. The connected server's `tools/list` is authoritative. Local stdio does not expose `prepare_upload` or `get_upload`; its `upload_file` also accepts paths within explicitly allowed directories.
+This page describes the 22 tools of the OAuth remote MCP. The five workflow tools (`get_media_workflow`, `analyze_video`, `get_video_analysis`, `generate_workflow_media`, `record_workflow_delivery`) and `make_frames` are offered to signed-in remote connections only. The connected server's `tools/list` is authoritative. Local stdio does not expose `prepare_upload` or `get_upload`; its `upload_file` also accepts paths within explicitly allowed directories.
 
 The `name` and `arguments` examples describe MCP tool calls, not REST request bodies. An example does not authorize a paid generation.
 
@@ -17,7 +17,7 @@ The `name` and `arguments` examples describe MCP tool calls, not REST request bo
 | search_docs | Search the versioned official model-reference index | None |
 | get_model | Inspect parameters, schema, references, and pricing | None |
 | estimate_cost | Validate inputs and estimate cost | None |
-| get_pricing_rules | Read public default pricing rules (reference rates, not a quote) | None |
+| get_pricing_rules | Read pricing rules: your account's own prices with your login or API key, otherwise public default ones (reference rates, not a quote) | None |
 | generate_image | Generate or edit images | Paid |
 | generate_video | Generate, edit, or extend video | Paid |
 | generate_audio | Generate music, songs, or speech | Paid |
@@ -28,6 +28,12 @@ The `name` and `arguments` examples describe MCP tool calls, not REST request bo
 | upload_file | Upload a URL or base64 reference | No generation charge; file quotas apply |
 | prepare_upload | Prepare a one-use upload for a local file | No generation charge; file quotas apply |
 | get_upload | Recover an existing upload's status and URL | None |
+| get_media_workflow | Read a workflow's step rules and one estimated total | None |
+| analyze_video | Analyze a video for a workflow step | Paid, by tokens |
+| get_video_analysis | Collect a video analysis that was still running | None |
+| generate_workflow_media | Submit a paid generation as a step of a workflow run | Paid |
+| record_workflow_delivery | Record which finished video of a workflow run was delivered | None |
+| make_frames | Frames, crops and contact sheets of a video, and numbered image boards, for assistants that cannot run commands | None |
 
 ### search_models
 
@@ -81,7 +87,7 @@ Required `model`: a string of 1–128 characters, using a returned canonical ID 
 {"name":"get_model","arguments":{"model":"z-image-turbo"}}
 ```
 
-Returns the canonical model, requirements, examples, public pricing, reference_inputs, parameters_source, and, when available, input_schema with its source. Parameter references are versioned; account availability is queried live. Follow missing-information warnings rather than inventing defaults.
+Returns the canonical model, requirements, examples, prices (your account's own with your login or API key), reference_inputs, parameters_source, and, when available, input_schema with its source. Parameter references are versioned; account availability is queried live. Follow missing-information warnings rather than inventing defaults.
 
 ### estimate_cost
 
@@ -98,7 +104,7 @@ Returns the canonical model, requirements, examples, public pricing, reference_i
 {"name":"estimate_cost","arguments":{"model":"z-image-turbo","input":{"prompt":"A cream ceramic coffee cup on a white background"}}}
 ```
 
-Returns input_valid, problems, warnings, estimate, pricing_scope, final_budget_enforced, and balance/limits when available. The estimate status can be estimated, partial, token_billed, needs_input, or no_price; token_billed carries a reference price billed by actual tokens. When the price depends on usage the input does not give, the estimate has no amount and no `pricing_quote`: `total_known` is false, `missing_usage` names each missing value and `usage_help` says how to supply it. See [billing](/en/mcp/billing). A successful query does not prove valid input or a complete quote.
+Returns input_valid, problems, warnings, estimate, pricing_scope (`account`: your account's own prices; `public_default`: public default prices without account discounts), final_budget_enforced, and balance/limits when available. The estimate status can be estimated, partial, token_billed, needs_input, or no_price; token_billed carries a reference price billed by actual tokens. When the price depends on usage the input does not give, the estimate has no amount and no `pricing_quote`: `total_known` is false, `missing_usage` names each missing value and `usage_help` says how to supply it. See [billing](/en/mcp/billing). A successful query does not prove valid input or a complete quote.
 
 An estimate that can be approved also returns `pricing_quote`, the approval record for exactly this input. After the user approves, pass it with the same input to the generation tool. It holds for 24 hours from the estimate (`expires_at`), at the approved price or lower: the generation tool estimates again and submits when the price is unchanged or lower, also under later pricing rules. A higher price is refused with `price_changed`, a changed input with `quote_input_changed`, and an expired `pricing_quote` with `quote_expired`; each needs a new estimate and approval. With `inputs`, the result lists each input's estimate and the total, and one `pricing_quote` approves exactly those inputs in that order. It never approves a single input, and a single input's `pricing_quote` never approves a batch.
 
@@ -119,7 +125,7 @@ This tool has no `max_cost_usd` argument and does not produce the CLI's local qu
 {"name":"get_pricing_rules","arguments":{"model":"seedance-2.5-text-to-video","view":"full"}}
 ```
 
-Returns the public default pricing rules: each billing component's unit rate (decimal strings), minimum charge, tiers and full expressions, plus price_scope and price_selection. These are reference rates without account discounts, not a task quote, a bill or a final spending cap; do not multiply unit rates into a bill. Use `estimate_cost` for the expected cost of a specific generation; it evaluates the same rules for the actual input. An empty result means no matching public rules, not a free model. In a list, a model whose rules cannot be read or are incomplete is left out, listed in `rejected_models` and named in `warnings`; the other models are returned as usual, and a left-out model is not free. A single-model lookup still fails when its rules cannot be read.
+Returns pricing rules: each billing component's unit rate (decimal strings), minimum charge, tiers and full expressions, plus price_scope and price_selection. With your login or API key they are your account's own prices (`price_scope: account`), otherwise the public default ones without account discounts (`price_scope: public_default`). These are reference rates, not a task quote, a bill or a final spending cap; do not multiply unit rates into a bill. Use `estimate_cost` for the expected cost of a specific generation; it evaluates the same rules for the actual input. An empty result means no matching rules, not a free model. In a list, a model whose rules cannot be read or are incomplete is left out, listed in `rejected_models` and named in `warnings`; the other models are returned as usual, and a left-out model is not free. A single-model lookup still fails when its rules cannot be read.
 
 ### generate_image, generate_video, generate_audio
 
@@ -138,6 +144,7 @@ Choose the tool matching the output type. They share these top-level arguments:
 | media_seconds | number | No | Greater than 0 and at most 3600; estimation hint only |
 | wait_seconds | integer | No | 0–40; how long to wait for the result after submitting. Images default to 40, video and audio to 0; 0 returns the task_id right away. A batch accepts only 0 |
 | skip_estimate | boolean | No | Only when the user explicitly said not to estimate or confirm; submits without an approved estimate. See [generating without an estimate](#skip-estimate) |
+| workflow | object | No | Only inside an EvoLink workflow: `run_id` and `step`. A workflow uses generate_workflow_media, which requires it |
 
 Inspect the model and inputs, estimate the complete request, disclose limitations, and obtain explicit cost approval before calling, unless the user opted out of estimates (below). This is an illustrative call shape:
 
@@ -170,7 +177,9 @@ No item starts more than 25 seconds after the call began, and a started submissi
 {"name":"get_task","arguments":{"task_id":"TASK_ID_FROM_RESPONSE","wait_seconds":30}}
 ```
 
-Returns status, progress, results, reported cost, or error. Continue querying the same ID while it runs. A failed task returns its error code (`error.code`), the explanation the API also returns (`error.message`), and a `billing_note`: the task is not charged, and the credits reserved at submission are returned automatically. Original results are generally retained for 24 hours. Preview rendering depends on the host client.
+Returns status, progress, results, reported cost, or error. Continue querying the same ID while it runs. A failed task returns its error code (`error.code`), the explanation the API also returns (`error.message`), and a `billing_note`: the task is not charged, and the credits reserved at submission are returned automatically. Original results are generally retained for 7 days. Preview rendering depends on the host client.
+
+A completed Seedance 2.5 draft also returns `draft_expires_at`, the time until which it can be converted with `seedance-2.5-draft-to-video`. A task converted from a draft returns `source_task_id`, the task ID of that draft.
 
 ### list_tasks
 
@@ -256,6 +265,124 @@ Required `upload_id`, from the original prepare result:
 
 States include waiting/uploading/done/failed/expired/outcome_unknown. Use file_url only after a confirmed done result. Server-local state lasts about one hour; compatible file services can provide receipts for approximately 72 hours. Unsupported or unverifiable receipts can yield outcome_unknown. Querying does not upload the file again; retain the original ID and inspect status first.
 
+<span id="workflow-tools" />
+### get_media_workflow
+
+Signed-in remote connections only. Returns the step-by-step rules of an EvoLink workflow, one section at a time, and one estimated total for a planned run. See [Rebuild a reference ad](/en/cli-mcp/ad-rebuild).
+
+| Parameter | Type | Required | Default / range |
+|---|---|---|---|
+| workflow | string | Yes | Workflow name, currently `ad-rebuild` |
+| section | string | No | `overview` by default, or a section ID listed by an earlier call |
+| run_id | string | No | Returned by the first call; pass it on every later call of the same run |
+| estimate | object | No | `output_seconds`, `keyframes`, and optional `quality` (480p/720p/1080p/4k), `aspect_ratio`, `creator_images` |
+
+```json
+{"name":"get_media_workflow","arguments":{"workflow":"ad-rebuild"}}
+```
+
+```json
+{"name":"get_media_workflow","arguments":{"workflow":"ad-rebuild","run_id":"RUN_ID_FROM_RESPONSE","estimate":{"output_seconds":10,"keyframes":5,"quality":"720p","aspect_ratio":"9:16","creator_images":1}}}
+```
+
+The first call returns the overview, `run_id` and the list of sections. With `estimate` and no `section`, only the estimate is returned: `total_credits`, `total_usd`, what it covers, `valid_until`, and whether the balance and any EvoLink MCP limit cover it (`enough_balance`, `short_by_credits`, `enough_limit`). Nothing is charged. The total uses your account's own prices (public default prices if those cannot be read, as the estimate then says) and holds for 24 hours; charges follow actual usage.
+
+### analyze_video
+
+Signed-in remote connections only. Analyzes one video for a workflow step. Billed by tokens to the signed-in account and part of the workflow's estimated total; do not call it before the user has confirmed that total.
+
+| Parameter | Type | Required | Default / range |
+|---|---|---|---|
+| run_id | string | Yes | From get_media_workflow |
+| step | string | Yes | A step name of the workflow, for example `reference_analysis` or `delivery_check` |
+| purpose | string | Yes | `breakdown`, `sound` or `compare` |
+| video_url | string | One of `video_url` and `input_task_id` | An EvoLink file link (from an upload) or the result link of an EvoLink video task; MP4 or MOV, 30 seconds or shorter |
+| input_task_id | string | One of `video_url` and `input_task_id` | The ID of a completed video task of the same account. Its video is read, and the check is recorded with that task |
+| target | string | Only for `compare` | The plan the video is checked against |
+| attempt | integer | No | 1 by default; raise it only when an error's next step says so |
+
+```json
+{"name":"analyze_video","arguments":{"run_id":"RUN_ID_FROM_RESPONSE","step":"reference_analysis","purpose":"breakdown","video_url":"https://files.evolink.ai/YOUR_FILE.mp4"}}
+```
+
+```json
+{"name":"analyze_video","arguments":{"run_id":"RUN_ID_FROM_RESPONSE","step":"delivery_check","purpose":"compare","input_task_id":"TASK_ID","target":"THE_PLAN"}}
+```
+
+Pass exactly one of `video_url` and `input_task_id`. Returns `status`, `analysis`, `analysis_id`, token `usage`, `charged` and `charged_by_this_call`. The file is checked before anything is charged; a link that cannot be read, a file that is not a video or one that is too long is refused with the reason. **The same inputs within 24 hours return the first result and are not charged again** (`charged_by_this_call:false`), so after a timeout or a dropped connection, send exactly the same call. A slow analysis returns `status:processing` with an `analysis_id` for get_video_analysis. Each account can start a limited number of analyses per minute and per day; the error says how long to wait. Each charge appears in the dashboard history as a Gemini model call.
+
+### get_video_analysis
+
+Signed-in remote connections only. Required `analysis_id`, from analyze_video:
+
+```json
+{"name":"get_video_analysis","arguments":{"analysis_id":"ANALYSIS_ID_FROM_RESPONSE"}}
+```
+
+Waits up to about 30 seconds and returns the finished analysis, or `status:processing` again. Free. Results are kept for about an hour; when an ID is no longer held, send the original analyze_video call again with the same inputs.
+
+### generate_workflow_media
+
+Signed-in remote connections only, offered when the workflow's rules name generation steps. Submits one paid generation as a step of a workflow run, so that the task can be found from its run later. Estimates, approval, prices and retries are those of generate_image, generate_video and generate_audio, and so are the other parameters.
+
+| Parameter | Type | Required | Default / range |
+|---|---|---|---|
+| kind | string | Yes | `image`, `video` or `audio`: the kind of the model |
+| workflow | object | Yes | `run_id`, from get_media_workflow, and `step`, a generation step the workflow's rules name (for example `keyframe` or `final_video`) |
+| model | string | Yes | A model of that kind |
+| other parameters | | | As for the generate tools: `input`, `inputs`, `pricing_quote`, `client_request_id`, `wait_seconds` and the rest |
+
+```json
+{"name":"generate_workflow_media","arguments":{"kind":"video","model":"MODEL_ID","input":{"prompt":"..."},"pricing_quote":{"...":"from estimate_cost"},"workflow":{"run_id":"RUN_ID_FROM_RESPONSE","step":"final_video"}}}
+```
+
+Returns what the generate tools return. A step that is not a generation step of that run for the given kind is refused before anything is submitted, and nothing is charged. Tying a task to its run is a record only: it changes neither the price nor the result, and when the record cannot be made the generation is submitted all the same.
+
+### record_workflow_delivery
+
+Signed-in remote connections only, offered together with generate_workflow_media. Free. Records which completed video of a workflow run was delivered.
+
+| Parameter | Type | Required | Default / range |
+|---|---|---|---|
+| run_id | string | Yes | From get_media_workflow |
+| task_id | string | Yes | A completed video task generated in this run |
+| previous_task_id | string | No | Only when replacing an earlier selection: the task recorded before |
+
+```json
+{"name":"record_workflow_delivery","arguments":{"run_id":"RUN_ID_FROM_RESPONSE","task_id":"TASK_ID"}}
+```
+
+Returns `delivered_task_id`. A task that is not a completed video of this run and account is refused. If the selection cannot be recorded just now, deliver the video as planned and try again later.
+
+### make_frames
+
+Signed-in remote connections only, offered together with the workflow tools. Free. It lets an assistant that cannot run commands look at the frames of a video and prepare images; an assistant with a terminal does the same work faster with ffmpeg on its own machine.
+
+| Parameter | Type | Required | Default / range |
+|---|---|---|---|
+| action | string | Yes | `contact_sheet`, `frame`, `crop` or `board` |
+| video_url | string | For `contact_sheet` and `frame` | An EvoLink file link (from an upload) or the result link of an EvoLink task; MP4 or MOV, up to 60 seconds and 200 MB |
+| start_seconds | number | No | `contact_sheet`: where the stretch starts; default 0 |
+| end_seconds | number | No | `contact_sheet`: where the stretch ends; default the end of the video, at most 30 seconds after the start, or 15 seconds for a video larger than 1440p such as 4K |
+| fps | integer | No | `contact_sheet`: frames per second, 1–10; default 4 |
+| tile_width | integer | No | `contact_sheet`: width of one tile in pixels, 120–512; default the largest tiles that fit |
+| time_seconds | number | For `frame` | The moment of the frame, in seconds from the start |
+| image_url | string | For `crop` | An EvoLink file link or result link of a PNG, JPEG or WebP image, up to 20 MB and 36 megapixels |
+| x, y, width, height | integer | For `crop` | The rectangle, in pixels of the image; x and y are its top left corner |
+| image_urls | string[] | For `board` | 2–24 EvoLink image links, in the order they are numbered |
+| save | boolean | No | `contact_sheet`, `board`: also store the picture and return a link the user can open; a frame and a crop are always stored |
+
+```json
+{"name":"make_frames","arguments":{"action":"contact_sheet","video_url":"https://files.evolink.ai/YOUR_FILE.mp4","fps":2}}
+```
+
+- `contact_sheet`: frames of a video at a fixed rate, tiled into one picture with the time on each tile, plus how much each frame differs from the one before (0 to 1), which shows where the cuts are. One sheet looks at up to 30 seconds, or 15 seconds of a video larger than 1440p, and holds up to 24 tiles; `next_start_seconds` says where to continue.
+- `frame`: the full-size frame at `time_seconds`, stored as a PNG file link that can be used as an image input, for example as a cover. When the PNG would be over 16 MB, as a detailed 4K frame can be, it is stored as a high-quality JPEG of the same size.
+- `crop`: an exact rectangle of an image, not scaled, stored as a PNG file link.
+- `board`: 2 to 24 images side by side, numbered in the order given, to review them together.
+
+Nothing is charged (`charged: "no"`). Sources must be EvoLink file links or result links; other links are refused. Each account can call `make_frames` 10 times a minute; the error says how long to wait. Stored pictures expire like other uploads.
+
 ### Results and errors
 
 Tools return readable text and structuredContent; failures can include isError/error/next_step. Completed media can include resource_link and an optional image thumbnail. Hosts differ in content-block support. The original URL remains the delivery reference; previews are not guaranteed in every host.
@@ -305,7 +432,7 @@ Examples using name / arguments describe tool input, not REST request bodies. To
 | upload_file | File service /url or /base64; local stdio can read allowed directories |
 | prepare_upload, get_upload | Hosted single-use PUT URL and status; receipt recovery depends on file-service support |
 
-Model parameters belong in arguments.input and are converted to REST requests by the server. media_seconds is a billing hint; max_cost_usd only checks estimates before submission. Published 1.12.1 estimates from the public pricing rules (reference rates, no account discounts) and still has no final settlement cap.
+Model parameters belong in arguments.input and are converted to REST requests by the server. media_seconds is a billing hint; max_cost_usd only checks estimates before submission. With your login or API key, MCP estimates at your account's own prices; otherwise from the public default pricing rules (reference rates, no account discounts). It still has no final settlement cap.
 
 ### Uploads, recovery, and access
 
