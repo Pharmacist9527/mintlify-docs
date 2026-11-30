@@ -1,12 +1,12 @@
 ---
 title: "MCP ツールと API のリファレンス"
-description: "19個のツールのパラメータ、例、結果、プロトコル、バックエンドとの対応"
+description: "22個のツールのパラメータ、例、結果、プロトコル、バックエンドとの対応"
 ---
 
 <span id="mcp-tools" />
 ## MCP ツールリファレンス
 
-このページでは、OAuth を使うリモート MCP のリリース **1.13.0** に含まれる19個のツールを説明します。3つのワークフローツール（`get_media_workflow`、`analyze_video`、`get_video_analysis`）は、ログイン済みのリモート接続にのみ提供されます。接続先サーバーの `tools/list` が正となります。ローカル stdio は `prepare_upload` と `get_upload` を提供しません。ローカル stdio の `upload_file` は、明示的に許可されたディレクトリ内のパスも受け付けます。
+このページでは、OAuth を使うリモート MCP の22個のツールを説明します。5つのワークフローツール（`get_media_workflow`、`analyze_video`、`get_video_analysis`、`generate_workflow_media`、`record_workflow_delivery`）と `make_frames` は、ログイン済みのリモート接続にのみ提供されます。接続先サーバーの `tools/list` が正となります。ローカル stdio は `prepare_upload` と `get_upload` を提供しません。ローカル stdio の `upload_file` は、明示的に許可されたディレクトリ内のパスも受け付けます。
 
 `name` と `arguments` を使った例は、MCP のツール呼び出しを表すもので、REST のリクエストボディではありません。例があるからといって、有料生成が許可されるわけではありません。
 
@@ -17,7 +17,7 @@ description: "19個のツールのパラメータ、例、結果、プロトコ�
 | search_docs | バージョン管理された公式モデルリファレンスの索引を検索する | なし |
 | get_model | パラメータ、スキーマ、参照入力、価格を確認する | なし |
 | estimate_cost | 入力を検証し、料金を見積もる | なし |
-| get_pricing_rules | 公開のデフォルト価格ルールを読む（参考価格であり、見積書ではない） | なし |
+| get_pricing_rules | 価格ルールを読む。ログイン中または API Key 使用時はアカウントに適用される価格、それ以外は公開のデフォルト価格（参考価格であり、見積書ではない） | なし |
 | generate_image | 画像を生成または編集する | 有料 |
 | generate_video | 動画を生成、編集、または延長する | 有料 |
 | generate_audio | 音楽、歌、読み上げ音声を生成する | 有料 |
@@ -31,6 +31,9 @@ description: "19個のツールのパラメータ、例、結果、プロトコ�
 | get_media_workflow | ワークフローのステップのルールと、1つの見積もり合計額を読む | なし |
 | analyze_video | ワークフローのステップ用に動画を分析する | 有料（トークン課金） |
 | get_video_analysis | まだ実行中だった動画分析を取得する | なし |
+| generate_workflow_media | 有料生成を、ワークフローの実行のステップとして送信する | 有料 |
+| record_workflow_delivery | ワークフローの実行で完成した動画のうち、どれが受け渡されたかを記録する | なし |
+| make_frames | コマンドを実行できないアシスタント向けの、動画のフレーム、切り抜き、一覧シートと、番号付きの画像ボード | なし |
 
 ### search_models
 
@@ -84,7 +87,7 @@ documents、total_matches、scope、ソースのバージョンを返します�
 {"name":"get_model","arguments":{"model":"z-image-turbo"}}
 ```
 
-正式なモデル、要件、例、公開価格、reference_inputs、parameters_source を返し、利用できる場合は input_schema とその出典も返します。パラメータのリファレンスはバージョン管理されており、アカウントでの利用可否はリアルタイムで照会されます。情報が不足しているという警告が出た場合は、デフォルト値を勝手に作らず、警告に従ってください。
+正式なモデル、要件、例、価格（ログイン中または API Key 使用時はアカウントに適用される価格）、reference_inputs、parameters_source を返し、利用できる場合は input_schema とその出典も返します。パラメータのリファレンスはバージョン管理されており、アカウントでの利用可否はリアルタイムで照会されます。情報が不足しているという警告が出た場合は、デフォルト値を勝手に作らず、警告に従ってください。
 
 ### estimate_cost
 
@@ -101,7 +104,7 @@ documents、total_matches、scope、ソースのバージョンを返します�
 {"name":"estimate_cost","arguments":{"model":"z-image-turbo","input":{"prompt":"A cream ceramic coffee cup on a white background"}}}
 ```
 
-input_valid、problems、warnings、estimate、pricing_scope、final_budget_enforced を返し、利用できる場合は balance/limits も返します。見積もりの状態は、estimated、partial、token_billed、needs_input、no_price のいずれかです。token_billed には参考価格が付き、課金は実際のトークン数に基づきます。価格が、入力からは分からない使用量によって決まる場合、見積もりには金額も `pricing_quote` もありません。`total_known` は false になり、`missing_usage` に不足している値がそれぞれ示され、`usage_help` にその指定方法が示されます。[課金](/ja/mcp/billing)を参照してください。照会が成功しても、入力が有効であることや、完全な見積書であることの証明にはなりません。
+input_valid、problems、warnings、estimate、pricing_scope（`account` はアカウントに適用される価格、`public_default` はアカウントの割引を含まない公開のデフォルト価格）、final_budget_enforced を返し、利用できる場合は balance/limits も返します。見積もりの状態は、estimated、partial、token_billed、needs_input、no_price のいずれかです。token_billed には参考価格が付き、課金は実際のトークン数に基づきます。価格が、入力からは分からない使用量によって決まる場合、見積もりには金額も `pricing_quote` もありません。`total_known` は false になり、`missing_usage` に不足している値がそれぞれ示され、`usage_help` にその指定方法が示されます。[課金](/ja/mcp/billing)を参照してください。照会が成功しても、入力が有効であることや、完全な見積書であることの証明にはなりません。
 
 承認できる見積もりは、`pricing_quote` も返します。これは、この入力そのものに対する承認記録です。ユーザーが承認したら、同じ入力とともに生成ツールに渡してください。承認済みの価格以下である限り、見積もりから24時間有効です（`expires_at`）。生成ツールはもう一度見積もりを行い、価格が変わっていないか下がっていれば、その後に価格ルールが変更されていても送信します。価格が上がっていれば `price_changed`、入力が変わっていれば `quote_input_changed`、`pricing_quote` の有効期限が切れていれば `quote_expired` で拒否されます。いずれの場合も、新しい見積もりと承認が必要です。`inputs` を指定した場合、結果には各入力の見積もりと合計額が示され、1つの `pricing_quote` が、それらの入力をその順序どおりに承認するものになります。それが単一の入力だけを承認することはなく、単一の入力の `pricing_quote` がバッチを承認することもありません。
 
@@ -122,7 +125,7 @@ input_valid、problems、warnings、estimate、pricing_scope、final_budget_enfo
 {"name":"get_pricing_rules","arguments":{"model":"seedance-2.5-text-to-video","view":"full"}}
 ```
 
-公開のデフォルト価格ルールを返します。課金要素ごとの単価（十進数の文字列）、最低料金、料金段階、完全な計算式に加えて、price_scope と price_selection が含まれます。これらはアカウントの割引を含まない参考価格であり、タスクの見積書でも、請求書でも、最終的な支出の上限でもありません。単価を掛け合わせて請求額を算出しないでください。特定の生成で見込まれる料金を知るには、`estimate_cost` を使ってください。実際の入力に対して、同じルールを評価します。結果が空の場合は、一致する公開ルールがないという意味であり、モデルが無料という意味ではありません。一覧では、ルールを読み取れない、またはルールが不完全なモデルは除外され、`rejected_models` に列挙されて、`warnings` に示されます。ほかのモデルは通常どおり返されます。除外されたモデルが無料というわけではありません。単一のモデルを指定した照会は、そのルールを読み取れない場合、これまでどおり失敗します。
+価格ルールを返します。課金要素ごとの単価（十進数の文字列）、最低料金、料金段階、完全な計算式に加えて、price_scope と price_selection が含まれます。ログイン中または API Key 使用時はアカウントに適用される価格（`price_scope: account`）、それ以外はアカウントの割引を含まない公開のデフォルト価格（`price_scope: public_default`）です。これらは参考価格であり、タスクの見積書でも、請求書でも、最終的な支出の上限でもありません。単価を掛け合わせて請求額を算出しないでください。特定の生成で見込まれる料金を知るには、`estimate_cost` を使ってください。実際の入力に対して、同じルールを評価します。結果が空の場合は、一致するルールがないという意味であり、モデルが無料という意味ではありません。一覧では、ルールを読み取れない、またはルールが不完全なモデルは除外され、`rejected_models` に列挙されて、`warnings` に示されます。ほかのモデルは通常どおり返されます。除外されたモデルが無料というわけではありません。単一のモデルを指定した照会は、そのルールを読み取れない場合、これまでどおり失敗します。
 
 ### generate_image、generate_video、generate_audio
 
@@ -141,6 +144,7 @@ input_valid、problems、warnings、estimate、pricing_scope、final_budget_enfo
 | media_seconds | number | いいえ | 0 より大きく、3600 以下。見積もり用のヒントとしてのみ使われます |
 | wait_seconds | integer | いいえ | 0–40。送信後に結果を待つ時間です。デフォルトは、画像が 40、動画と音声が 0 です。0 を指定すると、task_id がすぐに返されます。バッチでは 0 だけを指定できます |
 | skip_estimate | boolean | いいえ | ユーザーが、見積もりや確認は不要だと明確に述べた場合にだけ使います。承認済みの見積もりなしで送信します。[見積もりなしで生成する](#skip-estimate)を参照してください |
+| workflow | object | いいえ | EvoLink のワークフローの中でだけ使います：`run_id` と `step`。ワークフローでは generate_workflow_media を使い、そこではこのパラメータが必須です |
 
 呼び出す前に、モデルと入力を確認し、リクエスト全体を見積もり、制限を伝えたうえで、料金について明確な承認を得てください。ただし、ユーザーが見積もりを不要とした場合は除きます（後述）。次は、呼び出しの形を示す例です：
 
@@ -173,7 +177,9 @@ input_valid、problems、warnings、estimate、pricing_scope、final_budget_enfo
 {"name":"get_task","arguments":{"task_id":"TASK_ID_FROM_RESPONSE","wait_seconds":30}}
 ```
 
-status、progress、results、報告された料金、または error を返します。実行中は、同じ ID の照会を続けてください。失敗したタスクは、エラーコード（`error.code`）、API も返す説明（`error.message`）、そして `billing_note` を返します。このタスクは課金されず、送信時に仮押さえされたクレジットは自動的に返還されます。オリジナルの結果は、通常24時間保持されます。プレビューの表示は、ホストのクライアントによって異なります。
+status、progress、results、報告された料金、または error を返します。実行中は、同じ ID の照会を続けてください。失敗したタスクは、エラーコード（`error.code`）、API も返す説明（`error.message`）、そして `billing_note` を返します。このタスクは課金されず、送信時に仮押さえされたクレジットは自動的に返還されます。オリジナルの結果は、通常7日間保持されます。プレビューの表示は、ホストのクライアントによって異なります。
+
+完成した Seedance 2.5 の下書きは、`draft_expires_at` も返します。これは、`seedance-2.5-draft-to-video` で変換できる期限の時刻です。下書きから変換されたタスクは、元の下書きのタスク ID である `source_task_id` を返します。
 
 ### list_tasks
 
@@ -269,7 +275,7 @@ upload_id、upload_url、method:PUT、command、max_bytes、expires_at を返し
 | workflow | string | はい | ワークフロー名。現在は `ad-rebuild` |
 | section | string | いいえ | デフォルトは `overview`。または、以前の呼び出しで一覧に示されたセクション ID |
 | run_id | string | いいえ | 最初の呼び出しで返されます。同じ実行のその後の呼び出しでは、毎回これを渡してください |
-| estimate | object | いいえ | `output_seconds`、`keyframes`。任意で `quality`（480p/720p/1080p）、`aspect_ratio`、`creator_images` |
+| estimate | object | いいえ | `output_seconds`、`keyframes`。任意で `quality`（480p/720p/1080p/4k）、`aspect_ratio`、`creator_images` |
 
 ```json
 {"name":"get_media_workflow","arguments":{"workflow":"ad-rebuild"}}
@@ -279,7 +285,7 @@ upload_id、upload_url、method:PUT、command、max_bytes、expires_at を返し
 {"name":"get_media_workflow","arguments":{"workflow":"ad-rebuild","run_id":"RUN_ID_FROM_RESPONSE","estimate":{"output_seconds":10,"keyframes":5,"quality":"720p","aspect_ratio":"9:16","creator_images":1}}}
 ```
 
-最初の呼び出しでは、概要、`run_id`、セクションの一覧が返されます。`estimate` を指定し、`section` を指定しない場合は、見積もりだけが返されます。見積もりには、`total_credits`、`total_usd`、含まれるもの、`valid_until` のほか、残高と EvoLink MCP の上限（設定されている場合）でその額をまかなえるかどうか（`enough_balance`、`short_by_credits`、`enough_limit`）が示されます。課金は発生しません。合計額は公開のデフォルト価格に基づいており、24時間有効です。課金は、実際の使用量に基づいて行われます。
+最初の呼び出しでは、概要、`run_id`、セクションの一覧が返されます。`estimate` を指定し、`section` を指定しない場合は、見積もりだけが返されます。見積もりには、`total_credits`、`total_usd`、含まれるもの、`valid_until` のほか、残高と EvoLink MCP の上限（設定されている場合）でその額をまかなえるかどうか（`enough_balance`、`short_by_credits`、`enough_limit`）が示されます。課金は発生しません。合計額はアカウントに適用される価格に基づいており（読み取れない場合は公開のデフォルト価格を使い、見積もりにそのことが示されます）、24時間有効です。課金は、実際の使用量に基づいて行われます。
 
 ### analyze_video
 
@@ -290,7 +296,8 @@ upload_id、upload_url、method:PUT、command、max_bytes、expires_at を返し
 | run_id | string | はい | get_media_workflow から取得します |
 | step | string | はい | ワークフローのステップ名。たとえば `reference_analysis` や `delivery_check` |
 | purpose | string | はい | `breakdown`、`sound`、`compare` のいずれか |
-| video_url | string | はい | EvoLink のファイルリンク（アップロードで得たもの）、または EvoLink の動画タスクの結果のリンク。MP4 または MOV で、30秒以内 |
+| video_url | string | `video_url` と `input_task_id` のどちらか一方 | EvoLink のファイルリンク（アップロードで得たもの）、または EvoLink の動画タスクの結果のリンク。MP4 または MOV で、30秒以内 |
+| input_task_id | string | `video_url` と `input_task_id` のどちらか一方 | 同じアカウントの、完了した動画タスクの ID。そのタスクの動画が読み取られ、この確認はそのタスクと合わせて記録されます |
 | target | string | `compare` の場合のみ | 動画を照らし合わせる対象のプラン |
 | attempt | integer | いいえ | デフォルトは 1。エラーに示された次の手順で、そうするよう指示された場合にだけ、値を上げます |
 
@@ -298,7 +305,11 @@ upload_id、upload_url、method:PUT、command、max_bytes、expires_at を返し
 {"name":"analyze_video","arguments":{"run_id":"RUN_ID_FROM_RESPONSE","step":"reference_analysis","purpose":"breakdown","video_url":"https://files.evolink.ai/YOUR_FILE.mp4"}}
 ```
 
-`status`、`analysis`、`analysis_id`、トークンの `usage`、`charged`、`charged_again` を返します。ファイルは、課金が発生する前に確認されます。読み取れないリンク、動画ではないファイル、長すぎるファイルは、理由を示したうえで拒否されます。**24時間以内の同じ入力に対しては、最初の結果が返され、もう一度課金されることはありません**（`charged_again:false`）。そのため、タイムアウトしたあとや接続が切れたあとは、まったく同じ呼び出しを送信してください。分析に時間がかかる場合は、`status:processing` と、get_video_analysis に渡す `analysis_id` が返されます。各アカウントが開始できる分析の数には、1分あたりと1日あたりの上限があります。どれだけ待てばよいかは、エラーに示されます。課金はそれぞれ、ダッシュボードの履歴に Gemini モデルの呼び出しとして表示されます。
+```json
+{"name":"analyze_video","arguments":{"run_id":"RUN_ID_FROM_RESPONSE","step":"delivery_check","purpose":"compare","input_task_id":"TASK_ID","target":"THE_PLAN"}}
+```
+
+`video_url` と `input_task_id` は、どちらか一方だけを渡してください。`status`、`analysis`、`analysis_id`、トークンの `usage`、`charged`、`charged_by_this_call` を返します。ファイルは、課金が発生する前に確認されます。読み取れないリンク、動画ではないファイル、長すぎるファイルは、理由を示したうえで拒否されます。**24時間以内の同じ入力に対しては、最初の結果が返され、もう一度課金されることはありません**（`charged_by_this_call:false`）。そのため、タイムアウトしたあとや接続が切れたあとは、まったく同じ呼び出しを送信してください。分析に時間がかかる場合は、`status:processing` と、get_video_analysis に渡す `analysis_id` が返されます。各アカウントが開始できる分析の数には、1分あたりと1日あたりの上限があります。どれだけ待てばよいかは、エラーに示されます。課金はそれぞれ、ダッシュボードの履歴に Gemini モデルの呼び出しとして表示されます。
 
 ### get_video_analysis
 
@@ -309,6 +320,68 @@ upload_id、upload_url、method:PUT、command、max_bytes、expires_at を返し
 ```
 
 最大で約30秒待機し、完了した分析を返すか、もう一度 `status:processing` を返します。無料です。結果は約1時間保持されます。ID が保持されなくなっている場合は、元の analyze_video の呼び出しを、同じ入力でもう一度送信してください。
+
+### generate_workflow_media
+
+ログイン済みのリモート接続でのみ、ワークフローのルールに生成のステップが示されている場合に提供されます。有料生成を1件、ワークフローの実行のステップとして送信します。これにより、あとでその実行からタスクを見つけられます。見積もり、承認、価格、再試行は generate_image、generate_video、generate_audio と同じで、そのほかのパラメータも同じです。
+
+| パラメータ | 型 | 必須 | デフォルト／範囲 |
+|---|---|---|---|
+| kind | string | はい | `image`、`video`、`audio` のいずれか：モデルの種類 |
+| workflow | object | はい | get_media_workflow から取得した `run_id` と、ワークフローのルールに示された生成のステップである `step`（たとえば `keyframe` や `final_video`） |
+| model | string | はい | その種類のモデル |
+| そのほかのパラメータ | | | 生成ツールと同じです：`input`、`inputs`、`pricing_quote`、`client_request_id`、`wait_seconds` など |
+
+```json
+{"name":"generate_workflow_media","arguments":{"kind":"video","model":"MODEL_ID","input":{"prompt":"..."},"pricing_quote":{"...":"from estimate_cost"},"workflow":{"run_id":"RUN_ID_FROM_RESPONSE","step":"final_video"}}}
+```
+
+生成ツールが返すものと同じものを返します。指定したステップが、その実行における、指定した種類の生成のステップでない場合は、何も送信されないうちに拒否され、課金は発生しません。タスクをその実行に結び付けるのは、記録のためだけです。価格も結果も変わりません。記録を作成できない場合でも、生成はそのまま送信されます。
+
+### record_workflow_delivery
+
+ログイン済みのリモート接続でのみ、generate_workflow_media と一緒に提供されます。無料です。ワークフローの実行で完了した動画のうち、どれが受け渡されたかを記録します。
+
+| パラメータ | 型 | 必須 | デフォルト／範囲 |
+|---|---|---|---|
+| run_id | string | はい | get_media_workflow から取得します |
+| task_id | string | はい | この実行で生成された、完了した動画タスク |
+| previous_task_id | string | いいえ | 以前の選択を置き換える場合にのみ指定します：以前に記録されたタスク |
+
+```json
+{"name":"record_workflow_delivery","arguments":{"run_id":"RUN_ID_FROM_RESPONSE","task_id":"TASK_ID"}}
+```
+
+`delivered_task_id` を返します。この実行とこのアカウントの、完了した動画でないタスクは拒否されます。選択をすぐに記録できない場合は、予定どおり動画を受け渡し、あとでもう一度試してください。
+
+### make_frames
+
+ログイン済みのリモート接続でのみ、ワークフローツールと一緒に提供されます。無料です。コマンドを実行できないアシスタントでも、動画のフレームを見たり、画像を準備したりできます。ターミナルのあるアシスタントは、自身のマシン上の ffmpeg で、同じ作業をより速く行えます。
+
+| パラメータ | 型 | 必須 | デフォルト／範囲 |
+|---|---|---|---|
+| action | string | はい | `contact_sheet`、`frame`、`crop`、`board` のいずれか |
+| video_url | string | `contact_sheet` と `frame` の場合 | EvoLink のファイルリンク（アップロードで得たもの）、または EvoLink のタスクの結果のリンク。MP4 または MOV で、60秒以内、200 MB 以内 |
+| start_seconds | number | いいえ | `contact_sheet`：区間の開始位置。デフォルトは 0 |
+| end_seconds | number | いいえ | `contact_sheet`：区間の終了位置。デフォルトは動画の終わりで、開始から最大30秒。1440p より大きい動画（4K など）では最大15秒 |
+| fps | integer | いいえ | `contact_sheet`：毎秒のフレーム数、1–10。デフォルトは 4 |
+| tile_width | integer | いいえ | `contact_sheet`：各マスの幅（ピクセル）、120–512。デフォルトは、収まる最大のマス |
+| time_seconds | number | `frame` の場合 | 取り出すフレームの時刻（先頭からの秒数） |
+| image_url | string | `crop` の場合 | PNG、JPEG、WebP 画像の EvoLink のファイルリンクまたは結果のリンク。20 MB 以内、3,600万画素以内 |
+| x, y, width, height | integer | `crop` の場合 | 切り抜く長方形。元の画像のピクセル単位で指定し、x と y は左上の角です |
+| image_urls | string[] | `board` の場合 | EvoLink の画像リンクを 2–24 個、番号を付ける順に指定 |
+| save | boolean | いいえ | `contact_sheet`、`board`：画像を保存し、ユーザーが開けるリンクも返します。フレームと切り抜きは、常に保存されます |
+
+```json
+{"name":"make_frames","arguments":{"action":"contact_sheet","video_url":"https://files.evolink.ai/YOUR_FILE.mp4","fps":2}}
+```
+
+- `contact_sheet`：動画のフレームを一定のレートで取り出し、各マスに時刻を入れて、ひとつの画像に並べます。各フレームが直前のフレームとどれだけ違うか（0〜1）も返すので、カットの位置がわかります。シートごとに扱えるのは最大30秒で、1440p より大きい動画では最大15秒です。マスは最大24個で、続きの開始位置は `next_start_seconds` で示されます。
+- `frame`：`time_seconds` の時点の元のサイズのフレームを、PNG ファイルのリンクとして保存します。このリンクは、たとえば表紙用など、画像の入力として使えます。細部の多い 4K のフレームなどで PNG が 16 MB を超える場合は、同じサイズの高画質の JPEG として保存されます。
+- `crop`：画像から正確な長方形を、拡大縮小せずに切り抜き、PNG ファイルのリンクとして保存します。
+- `board`：2〜24枚の画像を横に並べ、指定した順に番号を付けます。まとめて確認するためのものです。
+
+課金は発生しません（`charged: "no"`）。ソースは EvoLink のファイルリンクまたは結果のリンクでなければならず、それ以外のリンクは拒否されます。各アカウントが `make_frames` を呼び出せるのは、毎分10回までです。どれだけ待てばよいかは、エラーに示されます。保存された画像は、ほかのアップロードと同じように有効期限が切れます。
 
 ### 結果とエラー
 
@@ -361,7 +434,7 @@ name / arguments を使った例は、ツールの入力を表すもので、RES
 | upload_file | ファイルサービスの /url または /base64。ローカル stdio は、許可されたディレクトリを読み取れます |
 | prepare_upload、get_upload | ホスト型の1回限りの PUT URL と状態。レシートによる復旧ができるかどうかは、ファイルサービスの対応状況によります |
 
-モデルのパラメータは arguments.input に指定し、サーバーが REST リクエストに変換します。media_seconds は課金のためのヒントです。max_cost_usd は、送信前に見積もりをチェックするだけです。公開済みの 1.13.0 は、公開の価格ルール（参考価格で、アカウントの割引は含みません）から見積もりを行い、最終的な精算額の上限は依然としてありません。
+モデルのパラメータは arguments.input に指定し、サーバーが REST リクエストに変換します。media_seconds は課金のためのヒントです。max_cost_usd は、送信前に見積もりをチェックするだけです。ログイン中または API Key 使用時の MCP は、アカウントに適用される価格で見積もります。それ以外の場合は、公開のデフォルト価格ルール（参考価格で、アカウントの割引は含みません）から見積もります。最終的な精算額の上限は依然としてありません。
 
 ### アップロード、復旧、アクセス
 

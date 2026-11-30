@@ -1,12 +1,12 @@
 ---
 title: "Référence des outils et de l’API MCP"
-description: "Paramètres, exemples, résultats, protocole et correspondance avec le backend pour 19 outils"
+description: "Paramètres, exemples, résultats, protocole et correspondance avec le backend pour 22 outils"
 ---
 
 <span id="mcp-tools" />
 ## Référence des outils MCP
 
-Cette page décrit les 19 outils de la version **1.13.0** du MCP distant OAuth. Les trois outils de flux de travail (`get_media_workflow`, `analyze_video`, `get_video_analysis`) ne sont proposés qu’aux connexions distantes avec un compte connecté. La réponse `tools/list` du serveur connecté fait foi. Le stdio local n’expose ni `prepare_upload` ni `get_upload` ; son `upload_file` accepte en outre des chemins situés dans des répertoires explicitement autorisés.
+Cette page décrit les 22 outils du MCP distant OAuth. Les cinq outils de flux de travail (`get_media_workflow`, `analyze_video`, `get_video_analysis`, `generate_workflow_media`, `record_workflow_delivery`) et `make_frames` ne sont proposés qu’aux connexions distantes avec un compte connecté. La réponse `tools/list` du serveur connecté fait foi. Le stdio local n’expose ni `prepare_upload` ni `get_upload` ; son `upload_file` accepte en outre des chemins situés dans des répertoires explicitement autorisés.
 
 Les exemples avec `name` et `arguments` décrivent des appels d’outils MCP, et non des corps de requête REST. Un exemple n’autorise pas une génération payante.
 
@@ -17,7 +17,7 @@ Les exemples avec `name` et `arguments` décrivent des appels d’outils MCP, et
 | search_docs | Rechercher dans l’index officiel versionné des références de modèles | Aucun |
 | get_model | Examiner les paramètres, le schéma, les références et la tarification | Aucun |
 | estimate_cost | Valider les entrées et estimer le coût | Aucun |
-| get_pricing_rules | Lire les règles tarifaires publiques par défaut (tarifs de référence, pas un devis) | Aucun |
+| get_pricing_rules | Lire les règles tarifaires : avec une connexion ou une clé API, les prix appliqués à votre compte, sinon les prix publics par défaut (tarifs de référence, pas un devis) | Aucun |
 | generate_image | Générer ou éditer des images | Payant |
 | generate_video | Générer, éditer ou prolonger des vidéos | Payant |
 | generate_audio | Générer de la musique, des chansons ou de la voix | Payant |
@@ -31,6 +31,9 @@ Les exemples avec `name` et `arguments` décrivent des appels d’outils MCP, et
 | get_media_workflow | Lire les règles des étapes d’un flux de travail et un seul total estimé | Aucun |
 | analyze_video | Analyser une vidéo pour une étape d’un flux de travail | Payant, au token |
 | get_video_analysis | Récupérer une analyse vidéo qui était encore en cours | Aucun |
+| generate_workflow_media | Soumettre une génération payante comme étape d’une exécution de flux de travail | Payant |
+| record_workflow_delivery | Enregistrer laquelle des vidéos terminées d’une exécution de flux de travail a été livrée | Aucun |
+| make_frames | Images, recadrages et planches d’images d’une vidéo, ainsi que planches d’images numérotées, pour les assistants qui ne peuvent pas exécuter de commandes | Aucun |
 
 ### search_models
 
@@ -84,7 +87,7 @@ Renvoie documents, total_matches, scope et la version de la source. L’outil re
 {"name":"get_model","arguments":{"model":"z-image-turbo"}}
 ```
 
-Renvoie le modèle canonique, les exigences, des exemples, la tarification publique, reference_inputs, parameters_source et, lorsqu’il est disponible, input_schema avec sa source. Les références de paramètres sont versionnées ; la disponibilité pour le compte est interrogée en temps réel. Suivez les avertissements signalant des informations manquantes au lieu d’inventer des valeurs par défaut.
+Renvoie le modèle canonique, les exigences, des exemples, les prix (avec une connexion ou une clé API, ceux appliqués à votre compte), reference_inputs, parameters_source et, lorsqu’il est disponible, input_schema avec sa source. Les références de paramètres sont versionnées ; la disponibilité pour le compte est interrogée en temps réel. Suivez les avertissements signalant des informations manquantes au lieu d’inventer des valeurs par défaut.
 
 ### estimate_cost
 
@@ -101,7 +104,7 @@ Renvoie le modèle canonique, les exigences, des exemples, la tarification publi
 {"name":"estimate_cost","arguments":{"model":"z-image-turbo","input":{"prompt":"A cream ceramic coffee cup on a white background"}}}
 ```
 
-Renvoie input_valid, problems, warnings, estimate, pricing_scope, final_budget_enforced, ainsi que le solde et les limites lorsqu’ils sont disponibles. L’état de l’estimation peut être estimated, partial, token_billed, needs_input ou no_price ; token_billed comporte un prix de référence, la facturation se faisant aux tokens réels. Lorsque le prix dépend d’un usage que l’entrée n’indique pas, l’estimation n’a ni montant ni `pricing_quote` : `total_known` vaut false, `missing_usage` nomme chaque valeur manquante et `usage_help` explique comment la fournir. Consultez [Facturation](/fr/mcp/billing). Une consultation réussie ne prouve ni que l’entrée est valide ni que le devis est complet.
+Renvoie input_valid, problems, warnings, estimate, pricing_scope (`account` : les prix appliqués à votre compte ; `public_default` : les prix publics par défaut, sans remises de compte), final_budget_enforced, ainsi que le solde et les limites lorsqu’ils sont disponibles. L’état de l’estimation peut être estimated, partial, token_billed, needs_input ou no_price ; token_billed comporte un prix de référence, la facturation se faisant aux tokens réels. Lorsque le prix dépend d’un usage que l’entrée n’indique pas, l’estimation n’a ni montant ni `pricing_quote` : `total_known` vaut false, `missing_usage` nomme chaque valeur manquante et `usage_help` explique comment la fournir. Consultez [Facturation](/fr/mcp/billing). Une consultation réussie ne prouve ni que l’entrée est valide ni que le devis est complet.
 
 Une estimation qui peut être approuvée renvoie aussi `pricing_quote`, l’enregistrement de l’accord pour cette entrée précise. Une fois l’accord de l’utilisateur obtenu, transmettez-le avec la même entrée à l’outil de génération. Il reste valable 24 heures à compter de l’estimation (`expires_at`), au prix approuvé ou à un prix inférieur : l’outil de génération refait l’estimation et soumet lorsque le prix est inchangé ou inférieur, y compris si les règles tarifaires ont été mises à jour entre-temps. Un prix plus élevé est refusé avec `price_changed`, une entrée modifiée avec `quote_input_changed` et un `pricing_quote` expiré avec `quote_expired` ; chacun de ces cas exige une nouvelle estimation et un nouvel accord. Avec `inputs`, le résultat indique l’estimation de chaque entrée et le total, et un seul `pricing_quote` approuve exactement ces entrées, dans cet ordre. Il n’approuve jamais une entrée isolée, et le `pricing_quote` d’une entrée isolée n’approuve jamais un lot.
 
@@ -122,7 +125,7 @@ Cet outil n’a pas d’argument `max_cost_usd` et ne produit pas le quote_id lo
 {"name":"get_pricing_rules","arguments":{"model":"seedance-2.5-text-to-video","view":"full"}}
 ```
 
-Renvoie les règles tarifaires publiques par défaut : pour chaque composante de facturation, le tarif unitaire (chaînes décimales), le montant minimal facturé, les paliers et les expressions complètes, ainsi que price_scope et price_selection. Ce sont des tarifs de référence sans remises de compte, et non un devis de tâche, une facture ou un plafond de dépenses final ; ne multipliez pas des tarifs unitaires pour en déduire une facture. Utilisez `estimate_cost` pour connaître le coût prévu d’une génération précise ; il applique les mêmes règles à l’entrée réelle. Un résultat vide signifie qu’aucune règle publique ne correspond, et non que le modèle est gratuit. Dans une liste, un modèle dont les règles ne peuvent pas être lues ou sont incomplètes est écarté, répertorié dans `rejected_models` et nommé dans `warnings` ; les autres modèles sont renvoyés comme d’habitude, et un modèle écarté n’est pas gratuit pour autant. La consultation d’un seul modèle échoue toujours lorsque ses règles ne peuvent pas être lues.
+Renvoie les règles tarifaires : pour chaque composante de facturation, le tarif unitaire (chaînes décimales), le montant minimal facturé, les paliers et les expressions complètes, ainsi que price_scope et price_selection. Avec une connexion ou une clé API, ce sont les prix appliqués à votre compte (`price_scope: account`) ; sinon, les prix publics par défaut, sans remises de compte (`price_scope: public_default`). Ce sont des tarifs de référence, et non un devis de tâche, une facture ou un plafond de dépenses final ; ne multipliez pas des tarifs unitaires pour en déduire une facture. Utilisez `estimate_cost` pour connaître le coût prévu d’une génération précise ; il applique les mêmes règles à l’entrée réelle. Un résultat vide signifie qu’aucune règle ne correspond, et non que le modèle est gratuit. Dans une liste, un modèle dont les règles ne peuvent pas être lues ou sont incomplètes est écarté, répertorié dans `rejected_models` et nommé dans `warnings` ; les autres modèles sont renvoyés comme d’habitude, et un modèle écarté n’est pas gratuit pour autant. La consultation d’un seul modèle échoue toujours lorsque ses règles ne peuvent pas être lues.
 
 ### generate_image, generate_video, generate_audio
 
@@ -141,6 +144,7 @@ Choisissez l’outil correspondant au type de sortie. Ils partagent ces argument
 | media_seconds | number | Non | Supérieur à 0 et au plus 3600 ; simple indication pour l’estimation |
 | wait_seconds | integer | Non | 0–40 ; durée d’attente du résultat après la soumission. 40 par défaut pour les images, 0 pour la vidéo et l’audio ; 0 renvoie immédiatement le task_id. Un lot n’accepte que 0 |
 | skip_estimate | boolean | Non | Uniquement lorsque l’utilisateur a explicitement demandé de ne pas estimer ni confirmer ; soumet sans estimation approuvée. Voir [Générer sans estimation](#skip-estimate) |
+| workflow | object | Non | Uniquement dans un flux de travail EvoLink : `run_id` et `step`. Un flux de travail utilise generate_workflow_media, qui l’exige |
 
 Examinez le modèle et les entrées, estimez la requête complète, indiquez les limites et obtenez un accord explicite sur le coût avant l’appel, sauf si l’utilisateur a renoncé aux estimations (voir ci-dessous). Voici, à titre d’illustration, la forme d’un appel :
 
@@ -173,7 +177,9 @@ Aucun élément ne démarre plus de 25 secondes après le début de l’appel, e
 {"name":"get_task","arguments":{"task_id":"TASK_ID_FROM_RESPONSE","wait_seconds":30}}
 ```
 
-Renvoie l’état, la progression, les résultats, le coût indiqué ou l’erreur. Continuez à interroger le même identifiant tant que la tâche est en cours. Une tâche échouée renvoie son code d’erreur (`error.code`), l’explication que l’API renvoie également (`error.message`) et un `billing_note` : la tâche n’est pas facturée, et les crédits réservés à la soumission sont restitués automatiquement. Les résultats originaux sont généralement conservés 24 heures. L’affichage des aperçus dépend du client hôte.
+Renvoie l’état, la progression, les résultats, le coût indiqué ou l’erreur. Continuez à interroger le même identifiant tant que la tâche est en cours. Une tâche échouée renvoie son code d’erreur (`error.code`), l’explication que l’API renvoie également (`error.message`) et un `billing_note` : la tâche n’est pas facturée, et les crédits réservés à la soumission sont restitués automatiquement. Les résultats originaux sont généralement conservés 7 jours. L’affichage des aperçus dépend du client hôte.
+
+Un brouillon Seedance 2.5 terminé renvoie aussi `draft_expires_at`, l’heure jusqu’à laquelle il peut être converti avec `seedance-2.5-draft-to-video`. Une tâche issue de la conversion d’un brouillon renvoie `source_task_id`, l’identifiant de tâche de ce brouillon.
 
 ### list_tasks
 
@@ -269,7 +275,7 @@ Réservé aux connexions distantes avec un compte connecté. Renvoie les règles
 | workflow | string | Oui | Nom du flux de travail, actuellement `ad-rebuild` |
 | section | string | Non | `overview` par défaut, ou un identifiant de section répertorié par un appel précédent |
 | run_id | string | Non | Renvoyé par le premier appel ; transmettez-le à chaque appel ultérieur de la même exécution |
-| estimate | object | Non | `output_seconds`, `keyframes` et, facultativement, `quality` (480p/720p/1080p), `aspect_ratio`, `creator_images` |
+| estimate | object | Non | `output_seconds`, `keyframes` et, facultativement, `quality` (480p/720p/1080p/4k), `aspect_ratio`, `creator_images` |
 
 ```json
 {"name":"get_media_workflow","arguments":{"workflow":"ad-rebuild"}}
@@ -279,7 +285,7 @@ Réservé aux connexions distantes avec un compte connecté. Renvoie les règles
 {"name":"get_media_workflow","arguments":{"workflow":"ad-rebuild","run_id":"RUN_ID_FROM_RESPONSE","estimate":{"output_seconds":10,"keyframes":5,"quality":"720p","aspect_ratio":"9:16","creator_images":1}}}
 ```
 
-Le premier appel renvoie la vue d’ensemble, `run_id` et la liste des sections. Avec `estimate` et sans `section`, seule l’estimation est renvoyée : `total_credits`, `total_usd`, ce qu’elle couvre, `valid_until`, et si le solde et toute limite EvoLink MCP la couvrent (`enough_balance`, `short_by_credits`, `enough_limit`). Rien n’est facturé. Le total repose sur les prix publics par défaut et reste valable 24 heures ; la facturation se fait à l’usage réel.
+Le premier appel renvoie la vue d’ensemble, `run_id` et la liste des sections. Avec `estimate` et sans `section`, seule l’estimation est renvoyée : `total_credits`, `total_usd`, ce qu’elle couvre, `valid_until`, et si le solde et toute limite EvoLink MCP la couvrent (`enough_balance`, `short_by_credits`, `enough_limit`). Rien n’est facturé. Le total repose sur les prix appliqués à votre compte (s’ils ne peuvent pas être lus, sur les prix publics par défaut, ce que l’estimation indique alors) et reste valable 24 heures ; la facturation se fait à l’usage réel.
 
 ### analyze_video
 
@@ -290,7 +296,8 @@ Réservé aux connexions distantes avec un compte connecté. Analyse une vidéo 
 | run_id | string | Oui | Issu de get_media_workflow |
 | step | string | Oui | Nom d’une étape du flux de travail, par exemple `reference_analysis` ou `delivery_check` |
 | purpose | string | Oui | `breakdown`, `sound` ou `compare` |
-| video_url | string | Oui | Un lien de fichier EvoLink (issu d’une importation) ou le lien du résultat d’une tâche vidéo EvoLink ; MP4 ou MOV, 30 secondes au maximum |
+| video_url | string | L’un des deux : `video_url` ou `input_task_id` | Un lien de fichier EvoLink (issu d’une importation) ou le lien du résultat d’une tâche vidéo EvoLink ; MP4 ou MOV, 30 secondes au maximum |
+| input_task_id | string | L’un des deux : `video_url` ou `input_task_id` | L’identifiant d’une tâche vidéo terminée du même compte. Sa vidéo est lue, et la vérification est enregistrée avec cette tâche |
 | target | string | Uniquement pour `compare` | Le plan établi auquel la vidéo est comparée |
 | attempt | integer | Non | 1 par défaut ; ne l’augmentez que lorsque la prochaine étape indiquée par une erreur le demande |
 
@@ -298,7 +305,11 @@ Réservé aux connexions distantes avec un compte connecté. Analyse une vidéo 
 {"name":"analyze_video","arguments":{"run_id":"RUN_ID_FROM_RESPONSE","step":"reference_analysis","purpose":"breakdown","video_url":"https://files.evolink.ai/YOUR_FILE.mp4"}}
 ```
 
-Renvoie `status`, `analysis`, `analysis_id`, `usage` en tokens, `charged` et `charged_again`. Le fichier est vérifié avant toute facturation ; un lien qui ne peut pas être lu, un fichier qui n’est pas une vidéo ou une vidéo trop longue sont refusés, avec le motif. **Les mêmes entrées, dans les 24 heures, renvoient le premier résultat et ne sont pas facturées de nouveau** (`charged_again:false`) ; après une expiration de délai ou une coupure de connexion, envoyez donc exactement le même appel. Une analyse lente renvoie `status:processing` avec un `analysis_id` destiné à get_video_analysis. Chaque compte peut lancer un nombre limité d’analyses par minute et par jour ; l’erreur indique combien de temps attendre. Chaque facturation apparaît dans l’historique de la console comme un appel à un modèle Gemini.
+```json
+{"name":"analyze_video","arguments":{"run_id":"RUN_ID_FROM_RESPONSE","step":"delivery_check","purpose":"compare","input_task_id":"TASK_ID","target":"THE_PLAN"}}
+```
+
+Transmettez exactement l’un des deux : `video_url` ou `input_task_id`. Renvoie `status`, `analysis`, `analysis_id`, `usage` en tokens, `charged` et `charged_by_this_call`. Le fichier est vérifié avant toute facturation ; un lien qui ne peut pas être lu, un fichier qui n’est pas une vidéo ou une vidéo trop longue sont refusés, avec le motif. **Les mêmes entrées, dans les 24 heures, renvoient le premier résultat et ne sont pas facturées de nouveau** (`charged_by_this_call:false`) ; après une expiration de délai ou une coupure de connexion, envoyez donc exactement le même appel. Une analyse lente renvoie `status:processing` avec un `analysis_id` destiné à get_video_analysis. Chaque compte peut lancer un nombre limité d’analyses par minute et par jour ; l’erreur indique combien de temps attendre. Chaque facturation apparaît dans l’historique de la console comme un appel à un modèle Gemini.
 
 ### get_video_analysis
 
@@ -309,6 +320,68 @@ Réservé aux connexions distantes avec un compte connecté. `analysis_id` oblig
 ```
 
 Attend jusqu’à environ 30 secondes et renvoie l’analyse terminée, ou de nouveau `status:processing`. Gratuit. Les résultats sont conservés environ une heure ; lorsqu’un identifiant n’est plus conservé, envoyez à nouveau l’appel analyze_video d’origine avec les mêmes entrées.
+
+### generate_workflow_media
+
+Réservé aux connexions distantes avec un compte connecté, proposé lorsque les règles du flux de travail désignent des étapes de génération. Soumet une génération payante comme étape d’une exécution de flux de travail, afin que la tâche puisse être retrouvée plus tard à partir de son exécution. Les estimations, l’accord, les prix et les nouvelles tentatives sont ceux de generate_image, generate_video et generate_audio, de même que les autres paramètres.
+
+| Paramètre | Type | Obligatoire | Valeur par défaut / plage |
+|---|---|---|---|
+| kind | string | Oui | `image`, `video` ou `audio` : le type du modèle |
+| workflow | object | Oui | `run_id`, issu de get_media_workflow, et `step`, une étape de génération que les règles du flux de travail désignent (par exemple `keyframe` ou `final_video`) |
+| model | string | Oui | Un modèle de ce type |
+| autres paramètres | | | Comme pour les outils de génération : `input`, `inputs`, `pricing_quote`, `client_request_id`, `wait_seconds` et les autres |
+
+```json
+{"name":"generate_workflow_media","arguments":{"kind":"video","model":"MODEL_ID","input":{"prompt":"..."},"pricing_quote":{"...":"from estimate_cost"},"workflow":{"run_id":"RUN_ID_FROM_RESPONSE","step":"final_video"}}}
+```
+
+Renvoie ce que renvoient les outils de génération. Une étape qui n’est pas une étape de génération de cette exécution pour le type indiqué est refusée avant toute soumission, et rien n’est facturé. Le rattachement d’une tâche à son exécution n’est qu’un enregistrement : il ne modifie ni le prix ni le résultat, et lorsque l’enregistrement ne peut pas être effectué, la génération est soumise malgré tout.
+
+### record_workflow_delivery
+
+Réservé aux connexions distantes avec un compte connecté, proposé avec generate_workflow_media. Gratuit. Enregistre laquelle des vidéos terminées d’une exécution de flux de travail a été livrée.
+
+| Paramètre | Type | Obligatoire | Valeur par défaut / plage |
+|---|---|---|---|
+| run_id | string | Oui | Issu de get_media_workflow |
+| task_id | string | Oui | Une tâche vidéo terminée, générée dans cette exécution |
+| previous_task_id | string | Non | Uniquement pour remplacer une sélection antérieure : la tâche enregistrée auparavant |
+
+```json
+{"name":"record_workflow_delivery","arguments":{"run_id":"RUN_ID_FROM_RESPONSE","task_id":"TASK_ID"}}
+```
+
+Renvoie `delivered_task_id`. Une tâche qui n’est pas une vidéo terminée de cette exécution et de ce compte est refusée. Si la sélection ne peut pas être enregistrée pour l’instant, livrez la vidéo comme prévu et réessayez plus tard.
+
+### make_frames
+
+Réservé aux connexions distantes avec un compte connecté, proposé avec les outils de flux de travail. Gratuit. Il permet à un assistant qui ne peut pas exécuter de commandes de regarder les images d’une vidéo et de préparer des images ; un assistant doté d’un terminal fait le même travail plus rapidement avec ffmpeg sur sa propre machine.
+
+| Paramètre | Type | Obligatoire | Valeur par défaut / plage |
+|---|---|---|---|
+| action | string | Oui | `contact_sheet`, `frame`, `crop` ou `board` |
+| video_url | string | Pour `contact_sheet` et `frame` | Un lien de fichier EvoLink (issu d’une importation) ou le lien du résultat d’une tâche EvoLink ; MP4 ou MOV, 60 secondes et 200 MB au maximum |
+| start_seconds | number | Non | `contact_sheet` : début de l’extrait ; 0 par défaut |
+| end_seconds | number | Non | `contact_sheet` : fin de l’extrait ; par défaut la fin de la vidéo, au plus 30 secondes après le début, ou 15 secondes pour une vidéo de plus de 1440p, comme la 4K |
+| fps | integer | Non | `contact_sheet` : images par seconde, 1–10 ; 4 par défaut |
+| tile_width | integer | Non | `contact_sheet` : largeur d’une vignette en pixels, 120–512 ; par défaut les plus grandes vignettes qui tiennent |
+| time_seconds | number | Pour `frame` | L’instant de l’image, en secondes depuis le début |
+| image_url | string | Pour `crop` | Un lien de fichier ou de résultat EvoLink d’une image PNG, JPEG ou WebP, 20 MB et 36 mégapixels au maximum |
+| x, y, width, height | integer | Pour `crop` | Le rectangle, en pixels de l’image ; x et y désignent son coin supérieur gauche |
+| image_urls | string[] | Pour `board` | 2–24 liens d’images EvoLink, dans l’ordre de leur numérotation |
+| save | boolean | Non | `contact_sheet`, `board` : enregistre aussi l’image et renvoie un lien que l’utilisateur peut ouvrir ; une image extraite et un recadrage sont toujours enregistrés |
+
+```json
+{"name":"make_frames","arguments":{"action":"contact_sheet","video_url":"https://files.evolink.ai/YOUR_FILE.mp4","fps":2}}
+```
+
+- `contact_sheet` : des images d’une vidéo à cadence fixe, assemblées en une seule image avec l’instant indiqué sur chaque vignette, ainsi que l’écart entre chaque image et la précédente (de 0 à 1), qui montre où se trouvent les coupes. Une planche porte sur 30 secondes au plus, ou 15 secondes pour une vidéo de plus de 1440p, et compte au plus 24 vignettes ; `next_start_seconds` indique où reprendre.
+- `frame` : l’image en taille réelle à `time_seconds`, enregistrée comme lien de fichier PNG utilisable comme image d’entrée, par exemple comme image de couverture. Si le PNG devait dépasser 16 MB, comme cela peut arriver pour une image 4K très détaillée, elle est enregistrée en JPEG de haute qualité aux mêmes dimensions.
+- `crop` : un rectangle exact d’une image, sans mise à l’échelle, enregistré comme lien de fichier PNG.
+- `board` : de 2 à 24 images côte à côte, numérotées dans l’ordre donné, pour les examiner ensemble.
+
+Rien n’est facturé (`charged: "no"`). Les sources doivent être des liens de fichiers ou de résultats EvoLink ; les autres liens sont refusés. Chaque compte peut appeler `make_frames` 10 fois par minute ; l’erreur indique combien de temps attendre. Les images enregistrées expirent comme les autres importations.
 
 ### Résultats et erreurs
 
@@ -361,7 +434,7 @@ Les exemples utilisant name / arguments décrivent l’entrée d’un outil, et 
 | upload_file | Service de fichiers, /url ou /base64 ; le stdio local peut lire les répertoires autorisés |
 | prepare_upload, get_upload | URL PUT à usage unique hébergée et état associé ; la récupération des reçus dépend de la prise en charge par le service de fichiers |
 
-Les paramètres du modèle se placent dans arguments.input et sont convertis en requêtes REST par le serveur. media_seconds est une indication pour la facturation ; max_cost_usd ne fait que vérifier les estimations avant la soumission. La version publiée 1.13.0 estime à partir des règles tarifaires publiques (tarifs de référence, sans remises de compte) et n’a toujours pas de plafond de règlement final.
+Les paramètres du modèle se placent dans arguments.input et sont convertis en requêtes REST par le serveur. media_seconds est une indication pour la facturation ; max_cost_usd ne fait que vérifier les estimations avant la soumission. Avec une connexion ou une clé API, le MCP estime avec les prix appliqués à votre compte ; sinon, à partir des règles tarifaires publiques par défaut (tarifs de référence, sans remises de compte). Il n’a toujours pas de plafond de règlement final.
 
 ### Importations, reprise et accès
 
