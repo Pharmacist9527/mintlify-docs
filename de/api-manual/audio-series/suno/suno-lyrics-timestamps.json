@@ -1,0 +1,475 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Suno Liedtext-Zeitstempel-API",
+    "description": "Start- und Endzeiten pro Wort für einen abgeschlossenen Suno-Song abrufen, z. B. für Liedtext-Hervorhebung im Player und Lyric-Videos",
+    "license": {
+      "name": "MIT"
+    },
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://api.evolink.ai",
+      "description": "Produktionsumgebung"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/v1/audios/generations": {
+      "post": {
+        "summary": "Suno Liedtext-Zeitstempel-API",
+        "description": "- Ruft Start- und Endzeiten pro Wort für einen abgeschlossenen Suno-Song ab, z. B. für Liedtext-Hervorhebung im Player und Lyric-Videos\n- Der Song wird über `source_task_id` + `result_id` angegeben: Er muss aus einer abgeschlossenen [Suno Musikgenerierung](/de/api-manual/audio-series/suno/suno-music-generation) des aktuellen Kontos stammen. Songs aus dem benutzerdefinierten Modus und dem einfachen Modus werden beide unterstützt\n- Instrumentalstücke (`instrumental: true`) haben keinen Liedtext und werden nicht unterstützt\n- Zurückgegeben werden die vom Upstream-Dienst ausgerichteten Wörter; **es ist nicht garantiert, dass der gesamte Liedtext abgedeckt ist**: Bei längeren Songs wird möglicherweise nicht der ganze Liedtext gesungen, nicht gesungene Teile erscheinen nicht im Ergebnis\n- Die Anfrage wird von demselben Dienst verarbeitet, der den Song erzeugt hat; ist dieser Dienst vorübergehend nicht verfügbar, wird 503 (`source_channel_unavailable`) zurückgegeben. Bitte später erneut versuchen\n- Asynchroner Verarbeitungsmodus, verwenden Sie die zurückgegebene Aufgaben-ID zum [Statusabfragen](/de/api-manual/task-management/get-task-detail); das Ergebnis steht in `result_data`\n\n**Abrechnungsregeln:**\n- Abrechnung pro Anfrage: Jede erstellte Aufgabe wird einmal abgerechnet; wird derselbe Song mehrmals übermittelt, wird jedes Mal abgerechnet\n- Schlägt die Aufgabe fehl (auch wenn der Upstream-Dienst keine Wörter zurückgibt), wird der Betrag für diese Anfrage erstattet\n\n**Abfrageergebnis:**\n\nNach Abschluss der Aufgabe (`status` ist `completed`) hat `result_data` folgende Struktur:\n\n```json\n{\n  \"source_task_id\": \"task-unified-1774169216-ocqaqde7\",\n  \"result_id\": \"4fcc4507-a7ae-4441-ad8a-465c2f61d5bb\",\n  \"words\": [\n    {\"text\": \"[Verse]\\nCity \", \"start\": 12.48, \"end\": 12.91, \"aligned\": true},\n    {\"text\": \"lights \", \"start\": 12.91, \"end\": 13.36, \"aligned\": true},\n    {\"text\": \"fade \", \"start\": null, \"end\": null, \"aligned\": false}\n  ]\n}\n```\n\n- `words[].text`: ein Liedtext-Segment in Gesangsreihenfolge; Strukturmarker (z. B. `[Verse]`) und Zeilenumbrüche bleiben unverändert erhalten, ein Segment ist daher nicht unbedingt ein einzelnes Wort\n- `words[].start` / `words[].end`: Sekunden ab Songbeginn\n- `words[].aligned`: `true` bedeutet, das Wort ist ausgerichtet und seine Zeiten wurden geprüft (`start` ≥ 0, `end` > `start`, `start` läuft nicht rückwärts, innerhalb der Songdauer); `false` bedeutet, der Upstream-Dienst hat das Wort als nicht ausgerichtet markiert; die Zeiten werden unverändert zurückgegeben, können `null` sein und dürfen nicht als genau gelten\n- Schlägt die Aufgabe fehl, ist `status` gleich `failed` und `error.code` gleich `timestamped_lyrics_error`",
+        "operationId": "createSunoTimestampedLyrics",
+        "tags": [
+          "Audio Generation"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SunoTimestampedLyricsRequest"
+              },
+              "examples": {
+                "basic": {
+                  "summary": "Einfache Anfrage (Pflichtparameter)",
+                  "value": {
+                    "model": "suno-timestamped-lyrics",
+                    "model_params": {
+                      "source_task_id": "task-unified-1774169216-ocqaqde7",
+                      "result_id": "4fcc4507-a7ae-4441-ad8a-465c2f61d5bb"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Liedtext-Zeitstempel-Aufgabe erfolgreich übermittelt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AudioGenerationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Ungültige Anfrageparameter, oder die Quellaufgabe erfüllt die Anforderungen nicht",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "missing_params": {
+                    "summary": "Fehlende Pflichtparameter",
+                    "value": {
+                      "error": {
+                        "code": "invalid_parameter",
+                        "message": "model_params.source_task_id is required",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "unsupported_param": {
+                    "summary": "Nicht unterstütztes Feld übergeben",
+                    "value": {
+                      "error": {
+                        "code": "invalid_parameter",
+                        "message": "model_params.lyrics is not supported for suno-timestamped-lyrics (only source_task_id and result_id)",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "source_failed": {
+                    "summary": "Quellaufgabe fehlgeschlagen oder abgebrochen",
+                    "value": {
+                      "error": {
+                        "code": "invalid_source_task",
+                        "message": "Source task is not completed (current status: failed)",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "not_suno": {
+                    "summary": "Quellaufgabe ist keine Suno-Musikgenerierung",
+                    "value": {
+                      "error": {
+                        "code": "invalid_source_task",
+                        "message": "Source task is not a Suno music generation task",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "result_not_found": {
+                    "summary": "result_id gehört nicht zur Quellaufgabe",
+                    "value": {
+                      "error": {
+                        "code": "invalid_source_task",
+                        "message": "result_id not found in source task results",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "instrumental": {
+                    "summary": "Quellsong ist ein Instrumentalstück",
+                    "value": {
+                      "error": {
+                        "code": "invalid_source_task",
+                        "message": "Instrumental songs have no lyric timestamps",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nicht autorisiert, ungültiges oder abgelaufenes Token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Invalid or expired token",
+                    "type": "authentication_error"
+                  }
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Unzureichendes Kontingent, Aufladung erforderlich",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "insufficient_quota",
+                    "message": "Insufficient quota. Please top up your account.",
+                    "type": "insufficient_quota"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Dieser API-Schlüssel erlaubt dieses Modell nicht",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "key_model_not_allowed": {
+                    "summary": "Das Modell ist nicht in der Modell-Allowlist des API-Schlüssels",
+                    "value": {
+                      "error": {
+                        "code": "KEY_MODEL_NOT_ALLOWED",
+                        "message": "API key \"my-key\" does not allow model \"suno-timestamped-lyrics\". Allowed models: suno-v5. Update its model access in Dashboard → API Keys or use another key.",
+                        "type": "permission_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Die Quellaufgabe existiert nicht oder gehört nicht zum aktuellen Konto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "source_task_not_found": {
+                    "summary": "Quellaufgabe nicht gefunden",
+                    "value": {
+                      "error": {
+                        "code": "source_task_not_found",
+                        "message": "Source task not found",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Die Quellaufgabe ist noch nicht abgeschlossen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "source_task_not_ready": {
+                    "summary": "Quellaufgabe wird noch generiert",
+                    "value": {
+                      "error": {
+                        "code": "source_task_not_ready",
+                        "message": "Source task is not completed yet; retry after it completes",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Ratenlimit überschritten",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "rate_limit_exceeded",
+                    "message": "Too many requests, please try again later",
+                    "type": "rate_limit_error"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Interner Serverfehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "internal_error",
+                    "message": "Internal server error",
+                    "type": "api_error"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Der Quelldienst oder die Informationen zur Quellaufgabe sind vorübergehend nicht verfügbar",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "source_channel_unavailable": {
+                    "summary": "Quelldienst nicht verfügbar",
+                    "value": {
+                      "error": {
+                        "code": "source_channel_unavailable",
+                        "message": "The service that generated this song is currently unavailable for lyric timestamps; please retry later",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "source_task_metadata_unavailable": {
+                    "summary": "Informationen zur Quellaufgabe vorübergehend nicht verfügbar",
+                    "value": {
+                      "error": {
+                        "code": "source_task_metadata_unavailable",
+                        "message": "Source task is temporarily unavailable",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "SunoTimestampedLyricsRequest": {
+        "type": "object",
+        "required": [
+          "model",
+          "model_params"
+        ],
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "Modellname, fest als `suno-timestamped-lyrics`",
+            "enum": [
+              "suno-timestamped-lyrics"
+            ],
+            "example": "suno-timestamped-lyrics"
+          },
+          "model_params": {
+            "type": "object",
+            "description": "Parameter für Liedtext-Zeitstempel. Nur `source_task_id` und `result_id` werden akzeptiert; jedes andere Feld ergibt 400",
+            "required": [
+              "source_task_id",
+              "result_id"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "source_task_id": {
+                "type": "string",
+                "description": "Task-ID der abgeschlossenen Suno-Musikgenerierungsaufgabe\n\n**Bezugsquelle:** Das `id`-Feld aus der Musikgenerierungsantwort\n\n**Anforderungen:**\n1. Die Aufgabe muss dem aktuellen Benutzer gehören\n2. Der Aufgabenstatus muss `completed` sein\n3. Die Aufgabe muss eine Suno-Musikgenerierungsaufgabe sein (benutzerdefinierter oder einfacher Modus); `suno-persona`- und `suno-timestamped-lyrics`-Aufgaben werden nicht akzeptiert\n4. Darf kein Instrumentalstück sein (`instrumental: true`)",
+                "example": "task-unified-1774169216-ocqaqde7"
+              },
+              "result_id": {
+                "type": "string",
+                "description": "Eindeutiger Bezeichner des Zielsongs aus den Quellaufgaben-Ergebnissen\n\n**Bezugsquelle:** Über die [Aufgabendetails-Abfrage](/de/api-manual/task-management/get-task-detail)-Schnittstelle, in der Songliste in `result_data` der Quellaufgabe die `result_id` des Zielsongs finden\n\nEine Musikgenerierung liefert mehrere Songs; jeden Song einzeln übermitteln",
+                "example": "4fcc4507-a7ae-4441-ad8a-465c2f61d5bb"
+              }
+            }
+          }
+        }
+      },
+      "AudioGenerationResponse": {
+        "type": "object",
+        "properties": {
+          "created": {
+            "type": "integer",
+            "description": "Zeitstempel der Aufgabenerstellung",
+            "example": 1774170584
+          },
+          "id": {
+            "type": "string",
+            "description": "Aufgaben-ID, wird zur Abfrage des Aufgabenstatus und der Ergebnisse verwendet",
+            "example": "task-unified-1774170584-su75smg7"
+          },
+          "model": {
+            "type": "string",
+            "description": "Tatsächlich verwendeter Modellname",
+            "example": "suno-timestamped-lyrics"
+          },
+          "object": {
+            "type": "string",
+            "enum": [
+              "audio.generation.task"
+            ],
+            "description": "Aufgabentyp"
+          },
+          "progress": {
+            "type": "integer",
+            "description": "Aufgabenfortschritt in Prozent (0-100)",
+            "minimum": 0,
+            "maximum": 100,
+            "example": 0
+          },
+          "status": {
+            "type": "string",
+            "description": "Aufgabenstatus",
+            "enum": [
+              "pending",
+              "processing",
+              "completed",
+              "failed"
+            ],
+            "example": "pending"
+          },
+          "task_info": {
+            "$ref": "#/components/schemas/AudioTaskInfo",
+            "description": "Audio-Aufgabendetails"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "audio"
+            ],
+            "description": "Aufgaben-Ausgabetyp",
+            "example": "audio"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/Usage",
+            "description": "Nutzungs- und Abrechnungsinformationen"
+          }
+        }
+      },
+      "AudioTaskInfo": {
+        "type": "object",
+        "properties": {
+          "can_cancel": {
+            "type": "boolean",
+            "description": "Ob die Aufgabe abgebrochen werden kann",
+            "example": false
+          },
+          "estimated_time": {
+            "type": "integer",
+            "description": "Geschätzte Fertigstellungszeit (Sekunden)",
+            "example": 15
+          }
+        }
+      },
+      "Usage": {
+        "type": "object",
+        "description": "Nutzungs- und Abrechnungsinformationen",
+        "properties": {
+          "billing_rule": {
+            "type": "string",
+            "description": "Abrechnungsregel",
+            "enum": [
+              "per_call",
+              "per_token",
+              "per_second"
+            ],
+            "example": "per_call"
+          },
+          "credits_reserved": {
+            "type": "number",
+            "description": "Geschätzter Guthabenverbrauch",
+            "minimum": 0,
+            "example": 1
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Fehlercode-Bezeichner"
+              },
+              "message": {
+                "type": "string",
+                "description": "Fehlerbeschreibung"
+              },
+              "type": {
+                "type": "string",
+                "description": "Fehlertyp"
+              }
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "##Alle APIs erfordern Bearer-Token-Authentifizierung##\n\n**API-Schlüssel erhalten:**\n\nBesuchen Sie die [API-Schlüsselverwaltungsseite](https://evolink.ai/dashboard/keys), um Ihren API-Schlüssel zu erhalten\n\n**Zum Anfrage-Header hinzufügen:**\n```\nAuthorization: Bearer YOUR_API_KEY\n```"
+      }
+    }
+  }
+}

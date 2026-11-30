@@ -1,0 +1,475 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Suno 単語単位の歌詞タイムスタンプ API",
+    "description": "完了済みのSuno楽曲について単語ごとの開始・終了時刻を取得し、プレーヤーの歌詞ハイライトや歌詞動画に利用",
+    "license": {
+      "name": "MIT"
+    },
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://api.evolink.ai",
+      "description": "本番環境"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/v1/audios/generations": {
+      "post": {
+        "summary": "Suno 単語単位の歌詞タイムスタンプ API",
+        "description": "- 完了済みのSuno楽曲について、単語ごとの開始・終了時刻を取得します。プレーヤーの歌詞ハイライトや歌詞動画に利用できます\n- `source_task_id` + `result_id` で楽曲を指定します。現在のアカウントで完了済みの [Suno 音楽生成](/ja/api-manual/audio-series/suno/suno-music-generation) タスクの楽曲である必要があります。カスタムモードとシンプルモードのどちらで生成した楽曲にも対応\n- インストゥルメンタル（`instrumental: true`）は歌詞がないため非対応\n- 返されるのは上流でアラインメントされた単語であり、**歌詞全体をカバーすることは保証されません**。長い楽曲では歌詞がすべて歌われていない場合があり、歌われていない部分は結果に含まれません\n- リクエストはこの楽曲を生成したのと同じサービスで処理されます。そのサービスが一時的に利用できない場合は 503（`source_channel_unavailable`）が返されます。しばらくしてから再試行してください\n- 非同期処理モード、返却されたタスクIDで[ステータスを照会](/ja/api-manual/task-management/get-task-detail)。結果は `result_data` に含まれます\n\n**課金ルール：**\n- 回数課金：タスクを1件作成するごとに1回課金されます。同じ楽曲を複数回送信した場合も、その都度課金されます\n- タスクが失敗した場合（上流から単語が1つも返されなかった場合を含む）、今回の料金は返金されます\n\n**照会結果：**\n\nタスク完了後（`status` が `completed`）、`result_data` の構造は次のとおりです：\n\n```json\n{\n  \"source_task_id\": \"task-unified-1774169216-ocqaqde7\",\n  \"result_id\": \"4fcc4507-a7ae-4441-ad8a-465c2f61d5bb\",\n  \"words\": [\n    {\"text\": \"[Verse]\\nCity \", \"start\": 12.48, \"end\": 12.91, \"aligned\": true},\n    {\"text\": \"lights \", \"start\": 12.91, \"end\": 13.36, \"aligned\": true},\n    {\"text\": \"fade \", \"start\": null, \"end\": null, \"aligned\": false}\n  ]\n}\n```\n\n- `words[].text`：歌詞の断片。歌唱順に並びます。構造タグ（`[Verse]` など）と改行はそのまま保持されるため、1つの単語とは限りません\n- `words[].start` / `words[].end`：楽曲の先頭からの秒数\n- `words[].aligned`：`true` はアラインメント済みで、時刻はチェック済みです（`start` ≥ 0、`end` > `start`、`start` は順に後戻りしない、楽曲の長さを超えない）。`false` は上流が未アラインメントとマークした単語で、時刻はそのまま返され、`null` の場合もあります。正確な時刻として扱わないでください\n- タスクが失敗した場合、`status` は `failed`、`error.code` は `timestamped_lyrics_error` です",
+        "operationId": "createSunoTimestampedLyrics",
+        "tags": [
+          "Audio Generation"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SunoTimestampedLyricsRequest"
+              },
+              "examples": {
+                "basic": {
+                  "summary": "基本リクエスト（必須パラメータ）",
+                  "value": {
+                    "model": "suno-timestamped-lyrics",
+                    "model_params": {
+                      "source_task_id": "task-unified-1774169216-ocqaqde7",
+                      "result_id": "4fcc4507-a7ae-4441-ad8a-465c2f61d5bb"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "歌詞タイムスタンプタスクの送信に成功しました",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AudioGenerationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "リクエストパラメータが不正、またはソースタスクが要件を満たしていません",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "missing_params": {
+                    "summary": "必須パラメータが不足しています",
+                    "value": {
+                      "error": {
+                        "code": "invalid_parameter",
+                        "message": "model_params.source_task_id is required",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "unsupported_param": {
+                    "summary": "サポートされていないフィールドが含まれています",
+                    "value": {
+                      "error": {
+                        "code": "invalid_parameter",
+                        "message": "model_params.lyrics is not supported for suno-timestamped-lyrics (only source_task_id and result_id)",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "source_failed": {
+                    "summary": "ソースタスクが失敗またはキャンセルされています",
+                    "value": {
+                      "error": {
+                        "code": "invalid_source_task",
+                        "message": "Source task is not completed (current status: failed)",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "not_suno": {
+                    "summary": "ソースタスクがSuno音楽生成ではありません",
+                    "value": {
+                      "error": {
+                        "code": "invalid_source_task",
+                        "message": "Source task is not a Suno music generation task",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "result_not_found": {
+                    "summary": "result_id がソースタスクに属していません",
+                    "value": {
+                      "error": {
+                        "code": "invalid_source_task",
+                        "message": "result_id not found in source task results",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "instrumental": {
+                    "summary": "ソース楽曲がインストゥルメンタルです",
+                    "value": {
+                      "error": {
+                        "code": "invalid_source_task",
+                        "message": "Instrumental songs have no lyric timestamps",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未認証、トークンが無効または期限切れです",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Invalid or expired token",
+                    "type": "authentication_error"
+                  }
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "クォータ不足のため、チャージが必要です",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "insufficient_quota",
+                    "message": "Insufficient quota. Please top up your account.",
+                    "type": "insufficient_quota"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "このAPIキーではこのモデルを使用できません",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "key_model_not_allowed": {
+                    "summary": "APIキーのモデル許可リストにこのモデルが含まれていません",
+                    "value": {
+                      "error": {
+                        "code": "KEY_MODEL_NOT_ALLOWED",
+                        "message": "API key \"my-key\" does not allow model \"suno-timestamped-lyrics\". Allowed models: suno-v5. Update its model access in Dashboard → API Keys or use another key.",
+                        "type": "permission_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ソースタスクが存在しないか、現在のアカウントに属していません",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "source_task_not_found": {
+                    "summary": "ソースタスクが見つかりません",
+                    "value": {
+                      "error": {
+                        "code": "source_task_not_found",
+                        "message": "Source task not found",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ソースタスクがまだ完了していません",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "source_task_not_ready": {
+                    "summary": "ソースタスクはまだ生成中です",
+                    "value": {
+                      "error": {
+                        "code": "source_task_not_ready",
+                        "message": "Source task is not completed yet; retry after it completes",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "レート制限を超えました",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "rate_limit_exceeded",
+                    "message": "Too many requests, please try again later",
+                    "type": "rate_limit_error"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "サーバー内部エラー",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "internal_error",
+                    "message": "Internal server error",
+                    "type": "api_error"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ソースのサービスまたはソースタスク情報が一時的に利用できません",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "source_channel_unavailable": {
+                    "summary": "ソースのサービスが利用できません",
+                    "value": {
+                      "error": {
+                        "code": "source_channel_unavailable",
+                        "message": "The service that generated this song is currently unavailable for lyric timestamps; please retry later",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "source_task_metadata_unavailable": {
+                    "summary": "ソースタスク情報を一時的に読み取れません",
+                    "value": {
+                      "error": {
+                        "code": "source_task_metadata_unavailable",
+                        "message": "Source task is temporarily unavailable",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "SunoTimestampedLyricsRequest": {
+        "type": "object",
+        "required": [
+          "model",
+          "model_params"
+        ],
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "モデル名、`suno-timestamped-lyrics` 固定",
+            "enum": [
+              "suno-timestamped-lyrics"
+            ],
+            "example": "suno-timestamped-lyrics"
+          },
+          "model_params": {
+            "type": "object",
+            "description": "歌詞タイムスタンプのパラメータ。`source_task_id` と `result_id` の2つのフィールドのみ受け付けます。その他のフィールドを渡すと 400 が返されます",
+            "required": [
+              "source_task_id",
+              "result_id"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "source_task_id": {
+                "type": "string",
+                "description": "完了済みのSuno音楽生成タスクのTask ID\n\n**取得方法：** 音楽生成リクエストで返された `id` フィールド\n\n**要件：**\n1. タスクは現在のリクエストユーザーに属している必要があります\n2. タスクステータスが `completed` である必要があります\n3. タスクはSuno音楽生成タスク（カスタムモード・シンプルモードいずれも可）である必要があります。`suno-persona` および `suno-timestamped-lyrics` タスクは使用できません\n4. インストゥルメンタル（`instrumental: true`）は使用できません",
+                "example": "task-unified-1774169216-ocqaqde7"
+              },
+              "result_id": {
+                "type": "string",
+                "description": "ソースタスク結果の指定楽曲の一意識別子\n\n**取得方法：** [タスク詳細照会](/ja/api-manual/task-management/get-task-detail) APIで、ソースタスクの `result_data` の楽曲リストから対象楽曲の `result_id` を取得\n\n1回の音楽生成で複数の楽曲が返されます。楽曲ごとに個別に送信してください",
+                "example": "4fcc4507-a7ae-4441-ad8a-465c2f61d5bb"
+              }
+            }
+          }
+        }
+      },
+      "AudioGenerationResponse": {
+        "type": "object",
+        "properties": {
+          "created": {
+            "type": "integer",
+            "description": "タスク作成タイムスタンプ",
+            "example": 1774170584
+          },
+          "id": {
+            "type": "string",
+            "description": "タスク ID、タスクのステータスと結果を照会するために使用",
+            "example": "task-unified-1774170584-su75smg7"
+          },
+          "model": {
+            "type": "string",
+            "description": "使用された実際のモデル名",
+            "example": "suno-timestamped-lyrics"
+          },
+          "object": {
+            "type": "string",
+            "enum": [
+              "audio.generation.task"
+            ],
+            "description": "タスクタイプ"
+          },
+          "progress": {
+            "type": "integer",
+            "description": "タスク進捗率（0-100）",
+            "minimum": 0,
+            "maximum": 100,
+            "example": 0
+          },
+          "status": {
+            "type": "string",
+            "description": "タスクステータス",
+            "enum": [
+              "pending",
+              "processing",
+              "completed",
+              "failed"
+            ],
+            "example": "pending"
+          },
+          "task_info": {
+            "$ref": "#/components/schemas/AudioTaskInfo",
+            "description": "音声タスクの詳細"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "audio"
+            ],
+            "description": "タスク出力タイプ",
+            "example": "audio"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/Usage",
+            "description": "使用量と課金情報"
+          }
+        }
+      },
+      "AudioTaskInfo": {
+        "type": "object",
+        "properties": {
+          "can_cancel": {
+            "type": "boolean",
+            "description": "タスクをキャンセルできるかどうか",
+            "example": false
+          },
+          "estimated_time": {
+            "type": "integer",
+            "description": "推定完了時間（秒）",
+            "example": 15
+          }
+        }
+      },
+      "Usage": {
+        "type": "object",
+        "description": "使用量と課金情報",
+        "properties": {
+          "billing_rule": {
+            "type": "string",
+            "description": "課金ルール",
+            "enum": [
+              "per_call",
+              "per_token",
+              "per_second"
+            ],
+            "example": "per_call"
+          },
+          "credits_reserved": {
+            "type": "number",
+            "description": "推定消費クレジット",
+            "minimum": 0,
+            "example": 1
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "エラーコード識別子"
+              },
+              "message": {
+                "type": "string",
+                "description": "エラーの説明"
+              },
+              "type": {
+                "type": "string",
+                "description": "エラータイプ"
+              }
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "##すべてのAPIにBearer Token認証が必要です##\n\n**APIキーの取得：**\n\n[APIキー管理ページ](https://evolink.ai/dashboard/keys)にアクセスしてAPIキーを取得してください\n\n**リクエストヘッダーに追加：**\n```\nAuthorization: Bearer YOUR_API_KEY\n```"
+      }
+    }
+  }
+}
