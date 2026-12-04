@@ -23,7 +23,7 @@
     "/v1/videos/generations": {
       "post": {
         "summary": "kling-v4-reference-to-video API",
-        "description": "- Kling-4.0 Reference to Video (kling-v4-reference-to-video) generates new videos from reference images and videos\n- Reference videos provide feature references (not direct editing) and can be combined with text and reference images\n- Asynchronous processing mode, use the returned task ID to [query status](/en/api-manual/task-management/get-task-detail)\n- Generated video links are valid for 7 days, please save them promptly\n- In rare cases, generated results are delivered via official original links, which may expire in less than 7 days. Download and save them promptly.",
+        "description": "- Kling-4.0 Reference to Video (kling-v4-reference-to-video) generates new videos from reference images and videos\n- Reference videos provide feature references (not direct editing) and can be combined with text and reference images\n- Also accepts a first frame (`image_start`), intermediate frames (`keyframes`), and a last frame (`image_end`), which can be combined with reference images and videos\n- Asynchronous processing mode, use the returned task ID to [query status](/en/api-manual/task-management/get-task-detail)\n- Generated video links are valid for 7 days, please save them promptly\n- In rare cases, generated results are delivered via official original links, which may expire in less than 7 days. Download and save them promptly.",
         "operationId": "createVideoGeneration",
         "tags": [
           "Video Generation"
@@ -87,6 +87,38 @@
                     ],
                     "duration": 5,
                     "aspect_ratio": "1:1",
+                    "quality": "720p"
+                  }
+                },
+                "with_frames": {
+                  "summary": "Reference image + first and last frames",
+                  "value": {
+                    "model": "kling-v4-reference-to-video",
+                    "prompt": "The person from <<<image_1>>> walks from the scene in <<<frame_1>>> to the scene in <<<frame_2>>>",
+                    "image_urls": [
+                      "https://example.com/character.jpg"
+                    ],
+                    "image_start": "https://example.com/street.jpg",
+                    "image_end": "https://example.com/plaza.jpg",
+                    "duration": 5,
+                    "aspect_ratio": "adaptive",
+                    "quality": "1080p"
+                  }
+                },
+                "keep_original_sound": {
+                  "summary": "Keep the reference video's audio",
+                  "value": {
+                    "model": "kling-v4-reference-to-video",
+                    "prompt": "The person from <<<image_1>>> performs the dance from <<<video_1>>>",
+                    "image_urls": [
+                      "https://example.com/character.jpg"
+                    ],
+                    "video_urls": [
+                      "https://example.com/dance.mp4"
+                    ],
+                    "keep_original_sound": true,
+                    "duration": 10,
+                    "aspect_ratio": "9:16",
                     "quality": "720p"
                   }
                 }
@@ -231,9 +263,9 @@
           },
           "prompt": {
             "type": "string",
-            "description": "Text prompt, up to 2500 characters\n\n**Reference syntax:** Use `<<<xxx>>>` in the prompt to reference images and videos, for example: `The person from <<<image_1>>> walks down the street following the camera movement in <<<video_1>>>`",
+            "description": "Text prompt describing the video to generate\n\n**Reference syntax:**\n- `<<<image_N>>>`: the N-th image in `image_urls`\n- `<<<video_N>>>`: the N-th clip in `video_urls`\n- `<<<frame_N>>>`: the N-th frame image, numbered in the order `image_start` → `keyframes` → `image_end`\n- Each reference type is numbered independently, starting from `1`\n- Example: `The person from <<<image_1>>> walks down the street following the camera movement in <<<video_1>>>`\n\n**Note:**\n- Maximum length: 5000 characters.",
             "example": "The person from <<<image_1>>> walks down the street following the camera movement in <<<video_1>>>",
-            "maxLength": 2500
+            "maxLength": 5000
           },
           "video_urls": {
             "type": "array",
@@ -249,7 +281,7 @@
           },
           "image_urls": {
             "type": "array",
-            "description": "Reference image URL array (style, scene, or subject references), corresponding in order to `<<<image_1>>>`, `<<<image_2>>>`, etc. in the prompt\n\n**Constraints:** Up to `10` images\n**Note:** Image URLs must be directly accessible by the server or trigger a direct download when accessed",
+            "description": "Reference image URL array (style, scene, or subject references), corresponding in order to `<<<image_1>>>`, `<<<image_2>>>`, etc. in the prompt\n\n**Constraints:** Up to `10` images in total, including `image_start`, `keyframes`, and `image_end`\n**Note:** Image URLs must be directly accessible by the server or trigger a direct download when accessed",
             "items": {
               "type": "string",
               "format": "uri"
@@ -259,35 +291,102 @@
             ],
             "maxItems": 10
           },
+          "image_start": {
+            "type": "string",
+            "format": "uri",
+            "description": "First frame image URL (optional)\n\n**Note:**\n- Counts toward the `10`-image limit together with `image_urls`\n- Image size: up to `10MB`\n- Supported formats: `.jpg`, `.jpeg`, `.png`\n- Image dimensions: width and height >= `300px`, aspect ratio between `1:2.5` and `2.5:1`\n- Image URL must be directly accessible by the server or trigger a direct download when accessed",
+            "example": "https://example.com/first-frame.jpg"
+          },
+          "keyframes": {
+            "type": "array",
+            "description": "Intermediate frame images, evenly spaced in order between the first and last frames\n\n**Note:**\n- Count: `1` to `8` images\n- Counts toward the `10`-image limit together with `image_urls`\n- Image size: up to `10MB`\n- Supported formats: `.jpg`, `.jpeg`, `.png`\n- Image dimensions: width and height >= `300px`, aspect ratio between `1:2.5` and `2.5:1`\n- Image URL must be directly accessible by the server or trigger a direct download when accessed",
+            "items": {
+              "type": "object",
+              "properties": {
+                "image_url": {
+                  "type": "string",
+                  "format": "uri",
+                  "description": "Intermediate frame image URL"
+                }
+              },
+              "required": [
+                "image_url"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 0,
+            "maxItems": 8,
+            "example": [
+              {
+                "image_url": "https://example.com/middle-frame.jpg"
+              }
+            ]
+          },
+          "image_end": {
+            "type": "string",
+            "format": "uri",
+            "description": "Last frame image URL (optional)\n\n**Note:**\n- Counts toward the `10`-image limit together with `image_urls`\n- Supported formats: `.jpg`, `.jpeg`, `.png`\n- Image size: up to `10MB`\n- Image URL must be directly accessible by the server or trigger a direct download when accessed",
+            "example": "https://example.com/last-frame.jpg"
+          },
           "duration": {
-            "type": "integer",
-            "description": "Video duration in seconds, from 3 to 30",
-            "minimum": 3,
-            "maximum": 30,
+            "description": "Video duration in seconds. Defaults to `5` seconds\n\n**Values:**\n- Integer: `3` to `30` seconds\n- `auto`: The model determines the length. A duration stated in the prompt is followed; otherwise the output is `10` seconds",
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 3,
+                "maximum": 30
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "auto"
+                ]
+              }
+            ],
             "default": 5,
             "example": 5
           },
           "aspect_ratio": {
             "type": "string",
-            "description": "Video aspect ratio\n\n**Options:**\n- `16:9`: Landscape\n- `9:16`: Portrait\n- `1:1`: Square\n- `21:9`: Ultrawide",
+            "description": "Video aspect ratio\n\n**Options:**\n- `16:9`: Landscape\n- `9:16`: Portrait\n- `1:1`: Square\n- `21:9`: Ultrawide\n- `4:3`: Classic landscape\n- `3:4`: Classic portrait\n- `adaptive`: Follows the aspect ratio described in the prompt; otherwise follows `image_start`. Without a first frame, follows the reference video when exactly one is provided, or uses `16:9` when several are provided",
             "enum": [
               "16:9",
               "9:16",
               "1:1",
-              "21:9"
+              "21:9",
+              "4:3",
+              "3:4",
+              "adaptive"
             ],
             "example": "16:9",
             "default": "16:9"
           },
           "quality": {
             "type": "string",
-            "description": "Resolution tier\n\n**Options:**\n- `720p`: Standard 720P\n- `1080p`: High quality 1080P",
+            "description": "Resolution tier\n\n**Options:**\n- `720p`: Standard 720P\n- `1080p`: High quality 1080P\n- `4k`: Ultra HD 4K",
             "enum": [
               "720p",
-              "1080p"
+              "1080p",
+              "4k"
             ],
             "default": "720p",
             "example": "720p"
+          },
+          "dynamic_range": {
+            "type": "string",
+            "description": "Dynamic range of the output video. Defaults to `sdr`\n\n**Options:**\n- `sdr`: Standard dynamic range\n- `hdr`: High dynamic range\n\n**Note:**\n- `hdr` requires `quality` set to `1080p` or `4k`; `hdr` with `720p` returns a `400` error",
+            "enum": [
+              "sdr",
+              "hdr"
+            ],
+            "default": "sdr",
+            "example": "sdr"
+          },
+          "keep_original_sound": {
+            "type": "boolean",
+            "description": "Whether to keep the audio of the reference video. Defaults to `false`\n\n**Options:**\n- `true`: The output uses the original audio of the first clip in `video_urls`\n- `false`: Audio is generated with the video\n\n**Note:**\n- Requires `video_urls`; `true` without reference videos returns a `400` error",
+            "default": false,
+            "example": false
           },
           "callback_url": {
             "type": "string",

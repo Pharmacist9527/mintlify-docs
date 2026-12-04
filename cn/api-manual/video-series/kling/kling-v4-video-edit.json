@@ -23,7 +23,7 @@
     "/v1/videos/generations": {
       "post": {
         "summary": "kling-v4-video-edit接口",
-        "description": "- Kling-4.0 Video Edit (kling-v4-video-edit) 基于原视频进行编辑修改\n- 输出视频的画面比例和原声与原视频保持一致，时长默认与原视频一致，也可通过 `duration` 指定\n- 可结合文本指令、参考图进行编辑\n- 异步处理模式，使用返回的任务ID [进行查询](/cn/api-manual/task-management/get-task-detail)\n- 生成的视频链接，有效期为7天，请尽快保存\n- 极少数情况下，生成结果会以官方原始链接交付，有效期可能短于 7 天，请及时下载保存。",
+        "description": "- Kling-4.0 Video Edit (kling-v4-video-edit) 基于原视频进行编辑修改\n- 默认保留原视频的画面比例与声音，可通过 `aspect_ratio`、`keep_original_sound` 调整；输出时长默认与原视频一致，也可通过 `duration` 指定\n- 可结合文本指令、参考图与参考视频进行编辑\n- 异步处理模式，使用返回的任务ID [进行查询](/cn/api-manual/task-management/get-task-detail)\n- 生成的视频链接，有效期为7天，请尽快保存\n- 极少数情况下，生成结果会以官方原始链接交付，有效期可能短于 7 天，请及时下载保存。",
         "operationId": "createVideoGeneration",
         "tags": [
           "视频生成"
@@ -71,6 +71,33 @@
                       "https://example.com/style_ref.jpg"
                     ],
                     "quality": "1080p"
+                  }
+                },
+                "reference_video": {
+                  "summary": "待编辑视频 + 参考视频",
+                  "value": {
+                    "model": "kling-v4-video-edit",
+                    "prompt": "让<<<video_1>>>中的人物做出<<<video_2>>>里的舞蹈动作",
+                    "video_urls": [
+                      "https://example.com/original.mp4"
+                    ],
+                    "reference_video_urls": [
+                      "https://example.com/dance_ref.mp4"
+                    ],
+                    "quality": "1080p"
+                  }
+                },
+                "aspect_and_audio": {
+                  "summary": "调整画面比例并重新生成声音",
+                  "value": {
+                    "model": "kling-v4-video-edit",
+                    "prompt": "将<<<video_1>>>重新构图为以主体为中心的竖屏画面，并配上新的环境音",
+                    "video_urls": [
+                      "https://example.com/original.mp4"
+                    ],
+                    "aspect_ratio": "9:16",
+                    "keep_original_sound": false,
+                    "quality": "720p"
                   }
                 }
               }
@@ -215,13 +242,13 @@
           },
           "prompt": {
             "type": "string",
-            "description": "编辑指令，最长 2500 字符\n\n**引用语法：** prompt 中可以通过 `<<<xxx>>>` 语法引用图片和视频，例如：`把<<<video_1>>>中人物的外套换成<<<image_1>>>里的款式`",
+            "description": "编辑指令\n\n**引用语法：**\n- `<<<video_1>>>`：`video_urls` 中的待编辑视频\n- `<<<video_2>>>`、`<<<video_3>>>`……：按顺序对应 `reference_video_urls` 中的参考视频\n- `<<<image_N>>>`：`image_urls` 中的第 N 张图片\n- 示例：`把<<<video_1>>>中人物的外套换成<<<image_1>>>里的款式`\n\n**注意：**\n- 最多 5000 个字符。",
             "example": "把画面调成暖色调，增加电影感",
-            "maxLength": 2500
+            "maxLength": 5000
           },
           "video_urls": {
             "type": "array",
-            "description": "待编辑视频 URL 数组，仅支持 `1` 段，对应 prompt 中的 `<<<video_1>>>`\n\n**视频格式要求：**\n- 格式：MP4 / MOV\n- 大小：≤ 200MB\n- 时长：3 ~ 30 秒\n- 尺寸：宽高 720px ~ 2160px\n- 帧率：24fps ~ 60fps\n- 视频URL需要服务器能直接访问",
+            "description": "待编辑视频 URL 数组，仅支持 `1` 段，对应 prompt 中的 `<<<video_1>>>`\n\n**视频格式要求：**\n- 格式：MP4 / MOV\n- 大小：≤ 200MB\n- 时长：3 ~ 30 秒\n- 与 `reference_video_urls` 合计最多 `5` 段、`30` 秒\n- 尺寸：宽高 720px ~ 2160px\n- 帧率：24fps ~ 60fps\n- 视频URL需要服务器能直接访问",
             "items": {
               "type": "string",
               "format": "uri"
@@ -230,6 +257,18 @@
             "maxItems": 1,
             "example": [
               "https://example.com/original.mp4"
+            ]
+          },
+          "reference_video_urls": {
+            "type": "array",
+            "description": "参考视频 URL 数组，最多 `4` 段，按顺序对应 prompt 中的 `<<<video_2>>>`、`<<<video_3>>>`……\n\n**视频格式要求：**\n- 格式：MP4 / MOV\n- 大小：单段 ≤ 200MB\n- 时长：单段 ≥ 3 秒，与待编辑视频合计 ≤ 30 秒\n- 尺寸：宽高 720px ~ 2160px\n- 帧率：24fps ~ 60fps\n- 视频URL需要服务器能直接访问",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            },
+            "maxItems": 4,
+            "example": [
+              "https://example.com/motion_ref.mp4"
             ]
           },
           "image_urls": {
@@ -262,15 +301,47 @@
             "default": "auto",
             "example": "auto"
           },
+          "aspect_ratio": {
+            "type": "string",
+            "description": "输出视频宽高比，默认为 `adaptive`\n\n**说明：**\n- `adaptive`：与原视频一致\n- `16:9`：横屏视频\n- `9:16`：竖屏视频\n- `1:1`：方形视频\n- `21:9`：超宽屏视频\n- `4:3`：标准横屏视频\n- `3:4`：标准竖屏视频",
+            "enum": [
+              "adaptive",
+              "16:9",
+              "9:16",
+              "1:1",
+              "21:9",
+              "4:3",
+              "3:4"
+            ],
+            "default": "adaptive",
+            "example": "adaptive"
+          },
           "quality": {
             "type": "string",
-            "description": "分辨率档位\n\n**说明：**\n- `720p`：标准 720P\n- `1080p`：高品质 1080P",
+            "description": "分辨率档位\n\n**说明：**\n- `720p`：标准 720P\n- `1080p`：高品质 1080P\n- `4k`：超高清 4K",
             "enum": [
               "720p",
-              "1080p"
+              "1080p",
+              "4k"
             ],
             "default": "720p",
             "example": "720p"
+          },
+          "dynamic_range": {
+            "type": "string",
+            "description": "输出视频的动态范围，默认为 `sdr`\n\n**说明：**\n- `sdr`：标准动态范围\n- `hdr`：高动态范围\n\n**注意：**\n- `hdr` 须搭配 `quality` 为 `1080p` 或 `4k`；`720p` 搭配 `hdr` 返回 `400` 错误",
+            "enum": [
+              "sdr",
+              "hdr"
+            ],
+            "default": "sdr",
+            "example": "sdr"
+          },
+          "keep_original_sound": {
+            "type": "boolean",
+            "description": "是否保留原视频的声音，默认为 `true`\n\n**说明：**\n- `true`：保留原视频的原声\n- `false`：为成片重新生成声音",
+            "default": true,
+            "example": true
           },
           "callback_url": {
             "type": "string",

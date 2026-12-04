@@ -23,7 +23,7 @@
     "/v1/videos/generations": {
       "post": {
         "summary": "kling-v4-reference-to-video API",
-        "description": "- Kling-4.0 Reference to Video（kling-v4-reference-to-video）は参照画像や参照動画から新しい動画を生成します\n- 参照動画は特徴の参照に使用されます（直接編集ではありません）。テキストや参照画像と組み合わせて制作できます\n- 非同期処理モード、返されたタスクIDを使用して[ステータスを照会](/ja/api-manual/task-management/get-task-detail)してください\n- 生成された動画リンクは7日間有効です。速やかに保存してください\n- まれに、生成結果が公式の元リンクで提供され、有効期限が7日未満になることがあります。早めにダウンロードして保存してください。",
+        "description": "- Kling-4.0 Reference to Video（kling-v4-reference-to-video）は参照画像や参照動画から新しい動画を生成します\n- 参照動画は特徴の参照に使用されます（直接編集ではありません）。テキストや参照画像と組み合わせて制作できます\n- 最初のフレーム（`image_start`）、中間フレーム（`keyframes`）、最後のフレーム（`image_end`）も指定でき、参照画像・参照動画と組み合わせられます\n- 非同期処理モード、返されたタスクIDを使用して[ステータスを照会](/ja/api-manual/task-management/get-task-detail)してください\n- 生成された動画リンクは7日間有効です。速やかに保存してください\n- まれに、生成結果が公式の元リンクで提供され、有効期限が7日未満になることがあります。早めにダウンロードして保存してください。",
         "operationId": "createVideoGeneration",
         "tags": [
           "動画生成"
@@ -87,6 +87,38 @@
                     ],
                     "duration": 5,
                     "aspect_ratio": "1:1",
+                    "quality": "720p"
+                  }
+                },
+                "with_frames": {
+                  "summary": "参照画像 + 最初と最後のフレーム",
+                  "value": {
+                    "model": "kling-v4-reference-to-video",
+                    "prompt": "The person from <<<image_1>>> walks from the scene in <<<frame_1>>> to the scene in <<<frame_2>>>",
+                    "image_urls": [
+                      "https://example.com/character.jpg"
+                    ],
+                    "image_start": "https://example.com/street.jpg",
+                    "image_end": "https://example.com/plaza.jpg",
+                    "duration": 5,
+                    "aspect_ratio": "adaptive",
+                    "quality": "1080p"
+                  }
+                },
+                "keep_original_sound": {
+                  "summary": "参照動画の音声を維持",
+                  "value": {
+                    "model": "kling-v4-reference-to-video",
+                    "prompt": "The person from <<<image_1>>> performs the dance from <<<video_1>>>",
+                    "image_urls": [
+                      "https://example.com/character.jpg"
+                    ],
+                    "video_urls": [
+                      "https://example.com/dance.mp4"
+                    ],
+                    "keep_original_sound": true,
+                    "duration": 10,
+                    "aspect_ratio": "9:16",
                     "quality": "720p"
                   }
                 }
@@ -231,9 +263,9 @@
           },
           "prompt": {
             "type": "string",
-            "description": "テキストプロンプト。最大2500文字\n\n**参照構文：** プロンプト内で`<<<xxx>>>`を使用して画像や動画を参照できます。例：`<<<image_1>>>の人物が、<<<video_1>>>のカメラワークに合わせて通りを歩く`",
+            "description": "生成したい動画を記述するテキストプロンプト\n\n**参照構文：**\n- `<<<image_N>>>`：`image_urls` の N 番目の画像\n- `<<<video_N>>>`：`video_urls` の N 番目の動画\n- `<<<frame_N>>>`：N 番目のフレーム画像（`image_start` → `keyframes` → `image_end` の順に番号付け）\n- 参照の種類ごとに `1` から独立して番号が振られます\n- 例：`<<<image_1>>>の人物が、<<<video_1>>>のカメラワークに合わせて通りを歩く`\n\n**注意：**\n- 最大 5000 文字です。",
             "example": "<<<image_1>>>の人物が、<<<video_1>>>のカメラワークに合わせて通りを歩く",
-            "maxLength": 2500
+            "maxLength": 5000
           },
           "video_urls": {
             "type": "array",
@@ -249,7 +281,7 @@
           },
           "image_urls": {
             "type": "array",
-            "description": "参照画像URLの配列（スタイル・シーン・被写体の参照）。配列の順序がプロンプト内の`<<<image_1>>>`、`<<<image_2>>>`などに対応します\n\n**制約：** 最大`10`枚\n**注意：** 画像URLはサーバーから直接アクセスできるか、アクセス時に直接ダウンロードされる必要があります",
+            "description": "参照画像URLの配列（スタイル・シーン・被写体の参照）。配列の順序がプロンプト内の`<<<image_1>>>`、`<<<image_2>>>`などに対応します\n\n**制約：** `image_start`、`keyframes`、`image_end` を含め、画像は合計最大 `10` 枚\n**注意：** 画像URLはサーバーから直接アクセスできるか、アクセス時に直接ダウンロードされる必要があります",
             "items": {
               "type": "string",
               "format": "uri"
@@ -259,35 +291,102 @@
             ],
             "maxItems": 10
           },
+          "image_start": {
+            "type": "string",
+            "format": "uri",
+            "description": "最初のフレーム画像URL（任意）\n\n**注意:**\n- `image_urls` とあわせて画像 `10` 枚の上限に含まれます\n- 画像サイズ: 最大`10MB`\n- サポートされるフォーマット: `.jpg`、`.jpeg`、`.png`\n- 画像寸法: 幅と高さ >= `300px`、アスペクト比は`1:2.5`から`2.5:1`の間\n- 画像URLはサーバーから直接アクセスできる必要があります。アクセス時に直接ダウンロードされるURLでも構いません",
+            "example": "https://example.com/first-frame.jpg"
+          },
+          "keyframes": {
+            "type": "array",
+            "description": "中間フレーム画像のリスト。最初と最後のフレームの間に、指定順で均等に配置されます\n\n**注意：**\n- 枚数：`1`～`8`枚\n- `image_urls` とあわせて画像 `10` 枚の上限に含まれます\n- 画像サイズ: 最大`10MB`\n- サポートされるフォーマット: `.jpg`、`.jpeg`、`.png`\n- 画像寸法: 幅と高さ >= `300px`、アスペクト比は`1:2.5`から`2.5:1`の間\n- 画像URLはサーバーから直接アクセスできる必要があります。アクセス時に直接ダウンロードされるURLでも構いません",
+            "items": {
+              "type": "object",
+              "properties": {
+                "image_url": {
+                  "type": "string",
+                  "format": "uri",
+                  "description": "中間フレーム画像のURL"
+                }
+              },
+              "required": [
+                "image_url"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 0,
+            "maxItems": 8,
+            "example": [
+              {
+                "image_url": "https://example.com/middle-frame.jpg"
+              }
+            ]
+          },
+          "image_end": {
+            "type": "string",
+            "format": "uri",
+            "description": "最後のフレーム画像URL（任意）\n\n**注意:**\n- `image_urls` とあわせて画像 `10` 枚の上限に含まれます\n- サポートされるフォーマット: `.jpg`、`.jpeg`、`.png`\n- 画像サイズ: 最大`10MB`\n- 画像URLはサーバーから直接アクセスできる必要があります。アクセス時に直接ダウンロードされるURLでも構いません",
+            "example": "https://example.com/last-frame.jpg"
+          },
           "duration": {
-            "type": "integer",
-            "description": "動画の長さ（秒）。範囲は3～30秒",
-            "minimum": 3,
-            "maximum": 30,
+            "description": "動画の長さ（秒）。デフォルトは`5`秒\n\n**値：**\n- 整数：`3`～`30`秒\n- `auto`：モデルが長さを決定します。プロンプトで長さが指定されている場合はそれに従い、指定がない場合は `10` 秒になります",
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 3,
+                "maximum": 30
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "auto"
+                ]
+              }
+            ],
             "default": 5,
             "example": 5
           },
           "aspect_ratio": {
             "type": "string",
-            "description": "動画のアスペクト比\n\n**選択肢：**\n- `16:9`：横向き\n- `9:16`：縦向き\n- `1:1`：正方形\n- `21:9`：ウルトラワイド",
+            "description": "動画のアスペクト比\n\n**選択肢：**\n- `16:9`：横向き\n- `9:16`：縦向き\n- `1:1`：正方形\n- `21:9`：ウルトラワイド\n- `4:3`：クラシック横向き\n- `3:4`：クラシック縦向き\n- `adaptive`：プロンプトで指定された比率に従い、指定がない場合は `image_start` に従います。最初のフレームがない場合、参照動画が `1` 本ならその動画に従い、複数あれば `16:9` を使用します",
             "enum": [
               "16:9",
               "9:16",
               "1:1",
-              "21:9"
+              "21:9",
+              "4:3",
+              "3:4",
+              "adaptive"
             ],
             "example": "16:9",
             "default": "16:9"
           },
           "quality": {
             "type": "string",
-            "description": "解像度レベル\n\n**オプション:**\n- `720p`: 標準 720P\n- `1080p`: 高画質 1080P",
+            "description": "解像度レベル\n\n**オプション:**\n- `720p`: 標準 720P\n- `1080p`: 高画質 1080P\n- `4k`: 超高画質 4K",
             "enum": [
               "720p",
-              "1080p"
+              "1080p",
+              "4k"
             ],
             "default": "720p",
             "example": "720p"
+          },
+          "dynamic_range": {
+            "type": "string",
+            "description": "出力動画のダイナミックレンジ。デフォルトは `sdr`\n\n**オプション：**\n- `sdr`：標準ダイナミックレンジ\n- `hdr`：ハイダイナミックレンジ\n\n**注意：**\n- `hdr` は `quality` が `1080p` または `4k` の場合のみ指定できます。`720p` で `hdr` を指定すると `400` エラーになります",
+            "enum": [
+              "sdr",
+              "hdr"
+            ],
+            "default": "sdr",
+            "example": "sdr"
+          },
+          "keep_original_sound": {
+            "type": "boolean",
+            "description": "参照動画の元の音声を使用するかどうか。デフォルトは `false`\n\n**オプション：**\n- `true`：`video_urls` の最初の動画の元の音声を使用します\n- `false`：映像にあわせて音声を生成します\n\n**注意：**\n- `video_urls` が必要です。参照動画なしで `true` を指定すると `400` エラーになります",
+            "default": false,
+            "example": false
           },
           "callback_url": {
             "type": "string",

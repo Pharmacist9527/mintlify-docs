@@ -23,7 +23,7 @@
     "/v1/videos/generations": {
       "post": {
         "summary": "kling-v4-reference-to-video API",
-        "description": "- Kling-4.0 Reference to Video (kling-v4-reference-to-video) generiert neue Videos aus Referenzbildern und Referenzvideos\n- Referenzvideos dienen als Merkmalsreferenz (keine direkte Bearbeitung) und können mit Text und Referenzbildern kombiniert werden\n- Asynchroner Verarbeitungsmodus, verwenden Sie die zurückgegebene Aufgaben-ID zum [Status abfragen](/de/api-manual/task-management/get-task-detail)\n- Generierte Videolinks sind 7 Tage gültig, bitte speichern Sie diese umgehend\n- In seltenen Fällen werden generierte Ergebnisse über die offiziellen Original-Links bereitgestellt, die früher als nach 7 Tagen ablaufen können. Laden Sie die Ergebnisse zeitnah herunter und speichern Sie sie.",
+        "description": "- Kling-4.0 Reference to Video (kling-v4-reference-to-video) generiert neue Videos aus Referenzbildern und Referenzvideos\n- Referenzvideos dienen als Merkmalsreferenz (keine direkte Bearbeitung) und können mit Text und Referenzbildern kombiniert werden\n- Akzeptiert zusätzlich ein Startbild (`image_start`), Zwischenbilder (`keyframes`) und ein Endbild (`image_end`), kombinierbar mit Referenzbildern und -videos\n- Asynchroner Verarbeitungsmodus, verwenden Sie die zurückgegebene Aufgaben-ID zum [Status abfragen](/de/api-manual/task-management/get-task-detail)\n- Generierte Videolinks sind 7 Tage gültig, bitte speichern Sie diese umgehend\n- In seltenen Fällen werden generierte Ergebnisse über die offiziellen Original-Links bereitgestellt, die früher als nach 7 Tagen ablaufen können. Laden Sie die Ergebnisse zeitnah herunter und speichern Sie sie.",
         "operationId": "createVideoGeneration",
         "tags": [
           "Videogenerierung"
@@ -87,6 +87,38 @@
                     ],
                     "duration": 5,
                     "aspect_ratio": "1:1",
+                    "quality": "720p"
+                  }
+                },
+                "with_frames": {
+                  "summary": "Referenzbild + Start- und Endbild",
+                  "value": {
+                    "model": "kling-v4-reference-to-video",
+                    "prompt": "The person from <<<image_1>>> walks from the scene in <<<frame_1>>> to the scene in <<<frame_2>>>",
+                    "image_urls": [
+                      "https://example.com/character.jpg"
+                    ],
+                    "image_start": "https://example.com/street.jpg",
+                    "image_end": "https://example.com/plaza.jpg",
+                    "duration": 5,
+                    "aspect_ratio": "adaptive",
+                    "quality": "1080p"
+                  }
+                },
+                "keep_original_sound": {
+                  "summary": "Originalton des Referenzvideos beibehalten",
+                  "value": {
+                    "model": "kling-v4-reference-to-video",
+                    "prompt": "The person from <<<image_1>>> performs the dance from <<<video_1>>>",
+                    "image_urls": [
+                      "https://example.com/character.jpg"
+                    ],
+                    "video_urls": [
+                      "https://example.com/dance.mp4"
+                    ],
+                    "keep_original_sound": true,
+                    "duration": 10,
+                    "aspect_ratio": "9:16",
                     "quality": "720p"
                   }
                 }
@@ -231,9 +263,9 @@
           },
           "prompt": {
             "type": "string",
-            "description": "Text-Prompt mit maximal 2500 Zeichen\n\n**Referenzsyntax:** Bilder und Videos können im Prompt mit `<<<xxx>>>` referenziert werden, zum Beispiel: `Die Person aus <<<image_1>>> geht mit der Kameraführung aus <<<video_1>>> die Straße entlang`",
+            "description": "Text-Prompt zur Beschreibung des gewünschten Videos\n\n**Referenzsyntax:**\n- `<<<image_N>>>`: das N-te Bild in `image_urls`\n- `<<<video_N>>>`: der N-te Clip in `video_urls`\n- `<<<frame_N>>>`: das N-te Rahmenbild, nummeriert in der Reihenfolge `image_start` → `keyframes` → `image_end`\n- Jede Referenzart wird unabhängig ab `1` nummeriert\n- Beispiel: `Die Person aus <<<image_1>>> geht mit der Kameraführung aus <<<video_1>>> die Straße entlang`\n\n**Hinweis:**\n- Maximal 5000 Zeichen.",
             "example": "Die Person aus <<<image_1>>> geht mit der Kameraführung aus <<<video_1>>> die Straße entlang",
-            "maxLength": 2500
+            "maxLength": 5000
           },
           "video_urls": {
             "type": "array",
@@ -249,7 +281,7 @@
           },
           "image_urls": {
             "type": "array",
-            "description": "Array von Referenzbild-URLs (Stil-, Szenen- oder Motivvorlagen), die der Reihe nach `<<<image_1>>>`, `<<<image_2>>>` usw. im Prompt entsprechen\n\n**Beschränkung:** Maximal `10` Bilder\n**Hinweis:** Die Bild-URLs müssen vom Server direkt erreichbar sein oder beim Aufruf einen direkten Download auslösen",
+            "description": "Array von Referenzbild-URLs (Stil-, Szenen- oder Motivvorlagen), die der Reihe nach `<<<image_1>>>`, `<<<image_2>>>` usw. im Prompt entsprechen\n\n**Beschränkung:** Insgesamt maximal `10` Bilder, einschließlich `image_start`, `keyframes` und `image_end`\n**Hinweis:** Die Bild-URLs müssen vom Server direkt erreichbar sein oder beim Aufruf einen direkten Download auslösen",
             "items": {
               "type": "string",
               "format": "uri"
@@ -259,35 +291,102 @@
             ],
             "maxItems": 10
           },
+          "image_start": {
+            "type": "string",
+            "format": "uri",
+            "description": "URL des Startbildes (optional)\n\n**Hinweis:**\n- Zählt zusammen mit `image_urls` zur Obergrenze von `10` Bildern\n- Bildgröße: bis zu `10MB`\n- Unterstützte Formate: `.jpg`, `.jpeg`, `.png`\n- Bildabmessungen: Breite und Höhe >= `300px`, Seitenverhältnis zwischen `1:2.5` und `2.5:1`\n- Die Bild-URL muss vom Server direkt erreichbar sein oder beim Aufruf direkt heruntergeladen werden",
+            "example": "https://example.com/first-frame.jpg"
+          },
+          "keyframes": {
+            "type": "array",
+            "description": "Zwischenbilder, die in ihrer Reihenfolge gleichmäßig zwischen Start- und Endbild verteilt werden\n\n**Hinweis:**\n- Anzahl: `1` bis `8` Bilder\n- Zählt zusammen mit `image_urls` zur Obergrenze von `10` Bildern\n- Bildgröße: bis zu `10MB`\n- Unterstützte Formate: `.jpg`, `.jpeg`, `.png`\n- Bildabmessungen: Breite und Höhe >= `300px`, Seitenverhältnis zwischen `1:2.5` und `2.5:1`\n- Die Bild-URL muss vom Server direkt erreichbar sein oder beim Aufruf direkt heruntergeladen werden",
+            "items": {
+              "type": "object",
+              "properties": {
+                "image_url": {
+                  "type": "string",
+                  "format": "uri",
+                  "description": "URL des Zwischenbildes"
+                }
+              },
+              "required": [
+                "image_url"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 0,
+            "maxItems": 8,
+            "example": [
+              {
+                "image_url": "https://example.com/middle-frame.jpg"
+              }
+            ]
+          },
+          "image_end": {
+            "type": "string",
+            "format": "uri",
+            "description": "URL des Endbildes (optional)\n\n**Hinweis:**\n- Zählt zusammen mit `image_urls` zur Obergrenze von `10` Bildern\n- Unterstützte Formate: `.jpg`, `.jpeg`, `.png`\n- Bildgröße: bis zu `10MB`\n- Die Bild-URL muss vom Server direkt erreichbar sein oder beim Aufruf direkt heruntergeladen werden",
+            "example": "https://example.com/last-frame.jpg"
+          },
           "duration": {
-            "type": "integer",
-            "description": "Videodauer in Sekunden, von 3 bis 30",
-            "minimum": 3,
-            "maximum": 30,
+            "description": "Videodauer in Sekunden. Standardwert: `5` Sekunden\n\n**Werte:**\n- Ganze Zahl: `3` bis `30` Sekunden\n- `auto`: Das Modell bestimmt die Dauer. Eine im Prompt genannte Dauer wird übernommen, andernfalls ist die Ausgabe `10` Sekunden lang",
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 3,
+                "maximum": 30
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "auto"
+                ]
+              }
+            ],
             "default": 5,
             "example": 5
           },
           "aspect_ratio": {
             "type": "string",
-            "description": "Video-Seitenverhältnis\n\n**Optionen:**\n- `16:9`: Querformat\n- `9:16`: Hochformat\n- `1:1`: Quadratisch\n- `21:9`: Ultrabreitformat",
+            "description": "Video-Seitenverhältnis\n\n**Optionen:**\n- `16:9`: Querformat\n- `9:16`: Hochformat\n- `1:1`: Quadratisch\n- `21:9`: Ultrabreitformat\n- `4:3`: Klassisches Querformat\n- `3:4`: Klassisches Hochformat\n- `adaptive`: Übernimmt das im Prompt beschriebene Seitenverhältnis, andernfalls das von `image_start`. Ohne Startbild folgt es dem Referenzvideo, wenn genau eines angegeben ist; bei mehreren Referenzvideos wird `16:9` verwendet",
             "enum": [
               "16:9",
               "9:16",
               "1:1",
-              "21:9"
+              "21:9",
+              "4:3",
+              "3:4",
+              "adaptive"
             ],
             "example": "16:9",
             "default": "16:9"
           },
           "quality": {
             "type": "string",
-            "description": "Auflösungsstufe\n\n**Optionen:**\n- `720p`: Standard 720P\n- `1080p`: Hohe Qualität 1080P",
+            "description": "Auflösungsstufe\n\n**Optionen:**\n- `720p`: Standard 720P\n- `1080p`: Hohe Qualität 1080P\n- `4k`: Ultra HD 4K",
             "enum": [
               "720p",
-              "1080p"
+              "1080p",
+              "4k"
             ],
             "default": "720p",
             "example": "720p"
+          },
+          "dynamic_range": {
+            "type": "string",
+            "description": "Dynamikumfang des Ausgabevideos. Standardwert: `sdr`\n\n**Optionen:**\n- `sdr`: Standard-Dynamikumfang\n- `hdr`: Hoher Dynamikumfang\n\n**Hinweis:**\n- `hdr` erfordert `quality` mit `1080p` oder `4k`; `hdr` mit `720p` führt zu einem `400`-Fehler",
+            "enum": [
+              "sdr",
+              "hdr"
+            ],
+            "default": "sdr",
+            "example": "sdr"
+          },
+          "keep_original_sound": {
+            "type": "boolean",
+            "description": "Ob der Originalton des Referenzvideos übernommen wird. Standardwert: `false`\n\n**Optionen:**\n- `true`: Die Ausgabe verwendet den Originalton des ersten Clips in `video_urls`\n- `false`: Der Ton wird zusammen mit dem Video generiert\n\n**Hinweis:**\n- Erfordert `video_urls`; `true` ohne Referenzvideos führt zu einem `400`-Fehler",
+            "default": false,
+            "example": false
           },
           "callback_url": {
             "type": "string",

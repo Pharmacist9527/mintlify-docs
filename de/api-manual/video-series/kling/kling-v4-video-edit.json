@@ -23,7 +23,7 @@
     "/v1/videos/generations": {
       "post": {
         "summary": "kling-v4-video-edit API",
-        "description": "- Kling-4.0 Video Edit (kling-v4-video-edit) bearbeitet ein vorhandenes Video\n- Das Ausgabevideo behält das ursprüngliche Seitenverhältnis und den Originalton bei. Die Dauer entspricht standardmäßig dem Originalvideo oder kann mit `duration` festgelegt werden\n- Textanweisungen und Referenzbilder können für die Bearbeitung kombiniert werden\n- Asynchroner Verarbeitungsmodus, verwenden Sie die zurückgegebene Aufgaben-ID zum [Status abfragen](/de/api-manual/task-management/get-task-detail)\n- Generierte Videolinks sind 7 Tage gültig, bitte speichern Sie diese umgehend\n- In seltenen Fällen werden generierte Ergebnisse über die offiziellen Original-Links bereitgestellt, die früher als nach 7 Tagen ablaufen können. Laden Sie die Ergebnisse zeitnah herunter und speichern Sie sie.",
+        "description": "- Kling-4.0 Video Edit (kling-v4-video-edit) bearbeitet ein vorhandenes Video\n- Standardmäßig behält die Ausgabe Seitenverhältnis und Ton des Ausgangsvideos bei; beides lässt sich über `aspect_ratio` und `keep_original_sound` ändern. Die Dauer entspricht standardmäßig dem Ausgangsvideo und kann mit `duration` festgelegt werden\n- Bearbeitung mit Textanweisungen, Referenzbildern und Referenzvideos kombinierbar\n- Asynchroner Verarbeitungsmodus, verwenden Sie die zurückgegebene Aufgaben-ID zum [Status abfragen](/de/api-manual/task-management/get-task-detail)\n- Generierte Videolinks sind 7 Tage gültig, bitte speichern Sie diese umgehend\n- In seltenen Fällen werden generierte Ergebnisse über die offiziellen Original-Links bereitgestellt, die früher als nach 7 Tagen ablaufen können. Laden Sie die Ergebnisse zeitnah herunter und speichern Sie sie.",
         "operationId": "createVideoGeneration",
         "tags": [
           "Videogenerierung"
@@ -71,6 +71,33 @@
                       "https://example.com/style_ref.jpg"
                     ],
                     "quality": "1080p"
+                  }
+                },
+                "reference_video": {
+                  "summary": "Ausgangsvideo + Referenzvideo",
+                  "value": {
+                    "model": "kling-v4-video-edit",
+                    "prompt": "Make the person in <<<video_1>>> perform the dance moves from <<<video_2>>>",
+                    "video_urls": [
+                      "https://example.com/original.mp4"
+                    ],
+                    "reference_video_urls": [
+                      "https://example.com/dance_ref.mp4"
+                    ],
+                    "quality": "1080p"
+                  }
+                },
+                "aspect_and_audio": {
+                  "summary": "Seitenverhältnis ändern und Ton neu generieren",
+                  "value": {
+                    "model": "kling-v4-video-edit",
+                    "prompt": "Reframe <<<video_1>>> as a vertical shot centered on the main subject, with new ambient sound",
+                    "video_urls": [
+                      "https://example.com/original.mp4"
+                    ],
+                    "aspect_ratio": "9:16",
+                    "keep_original_sound": false,
+                    "quality": "720p"
                   }
                 }
               }
@@ -215,13 +242,13 @@
           },
           "prompt": {
             "type": "string",
-            "description": "Bearbeitungsanweisungen mit maximal 2500 Zeichen\n\n**Referenzsyntax:** Bilder und Videos können im Prompt mit `<<<xxx>>>` referenziert werden, zum Beispiel: `Den Mantel der Person in <<<video_1>>> durch den Stil aus <<<image_1>>> ersetzen`",
+            "description": "Bearbeitungsanweisungen\n\n**Referenzsyntax:**\n- `<<<video_1>>>`: das zu bearbeitende Video in `video_urls`\n- `<<<video_2>>>`, `<<<video_3>>>` usw.: die Clips in `reference_video_urls` in ihrer Reihenfolge\n- `<<<image_N>>>`: das N-te Bild in `image_urls`\n- Beispiel: `Den Mantel der Person in <<<video_1>>> durch den Stil aus <<<image_1>>> ersetzen`\n\n**Hinweis:**\n- Maximal 5000 Zeichen.",
             "example": "Adjust the color to warm tones and add a cinematic feel",
-            "maxLength": 2500
+            "maxLength": 5000
           },
           "video_urls": {
             "type": "array",
-            "description": "Array der zu bearbeitenden Video-URLs. Unterstützt genau `1` Clip, der im Prompt als `<<<video_1>>>` referenziert wird\n\n**Videoanforderungen:**\n- Formate: MP4 / MOV\n- Größe: ≤ 200MB\n- Dauer: 3 bis 30 Sekunden\n- Abmessungen: Breite und Höhe jeweils 720px bis 2160px\n- Bildrate: 24fps bis 60fps\n- Die Video-URL muss vom Server direkt erreichbar sein",
+            "description": "Array der zu bearbeitenden Video-URLs. Unterstützt genau `1` Clip, der im Prompt als `<<<video_1>>>` referenziert wird\n\n**Videoanforderungen:**\n- Formate: MP4 / MOV\n- Größe: ≤ 200MB\n- Dauer: 3 bis 30 Sekunden\n- Zusammen mit `reference_video_urls`: insgesamt höchstens `5` Clips und `30` Sekunden\n- Abmessungen: Breite und Höhe jeweils 720px bis 2160px\n- Bildrate: 24fps bis 60fps\n- Die Video-URL muss vom Server direkt erreichbar sein",
             "items": {
               "type": "string",
               "format": "uri"
@@ -230,6 +257,18 @@
             "maxItems": 1,
             "example": [
               "https://example.com/original.mp4"
+            ]
+          },
+          "reference_video_urls": {
+            "type": "array",
+            "description": "Array von Referenzvideo-URLs, maximal `4` Clips, die der Reihe nach `<<<video_2>>>`, `<<<video_3>>>` usw. im Prompt entsprechen\n\n**Videoanforderungen:**\n- Formate: MP4 / MOV\n- Größe: ≤ 200MB pro Clip\n- Dauer: ≥ 3 Sekunden pro Clip, zusammen mit dem Ausgangsvideo insgesamt ≤ 30 Sekunden\n- Abmessungen: Breite und Höhe jeweils 720px bis 2160px\n- Bildrate: 24fps bis 60fps\n- Die Video-URLs müssen vom Server direkt erreichbar sein",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            },
+            "maxItems": 4,
+            "example": [
+              "https://example.com/motion_ref.mp4"
             ]
           },
           "image_urls": {
@@ -262,15 +301,47 @@
             "default": "auto",
             "example": "auto"
           },
+          "aspect_ratio": {
+            "type": "string",
+            "description": "Seitenverhältnis der Ausgabe. Standardwert: `adaptive`\n\n**Optionen:**\n- `adaptive`: Wie das Ausgangsvideo\n- `16:9`: Querformat\n- `9:16`: Hochformat\n- `1:1`: Quadratisch\n- `21:9`: Ultrabreitformat\n- `4:3`: Klassisches Querformat\n- `3:4`: Klassisches Hochformat",
+            "enum": [
+              "adaptive",
+              "16:9",
+              "9:16",
+              "1:1",
+              "21:9",
+              "4:3",
+              "3:4"
+            ],
+            "default": "adaptive",
+            "example": "adaptive"
+          },
           "quality": {
             "type": "string",
-            "description": "Auflösungsstufe\n\n**Optionen:**\n- `720p`: Standard 720P\n- `1080p`: Hohe Qualität 1080P",
+            "description": "Auflösungsstufe\n\n**Optionen:**\n- `720p`: Standard 720P\n- `1080p`: Hohe Qualität 1080P\n- `4k`: Ultra HD 4K",
             "enum": [
               "720p",
-              "1080p"
+              "1080p",
+              "4k"
             ],
             "default": "720p",
             "example": "720p"
+          },
+          "dynamic_range": {
+            "type": "string",
+            "description": "Dynamikumfang des Ausgabevideos. Standardwert: `sdr`\n\n**Optionen:**\n- `sdr`: Standard-Dynamikumfang\n- `hdr`: Hoher Dynamikumfang\n\n**Hinweis:**\n- `hdr` erfordert `quality` mit `1080p` oder `4k`; `hdr` mit `720p` führt zu einem `400`-Fehler",
+            "enum": [
+              "sdr",
+              "hdr"
+            ],
+            "default": "sdr",
+            "example": "sdr"
+          },
+          "keep_original_sound": {
+            "type": "boolean",
+            "description": "Ob der Ton des Ausgangsvideos beibehalten wird. Standardwert: `true`\n\n**Optionen:**\n- `true`: Originalton des Ausgangsvideos beibehalten\n- `false`: Neuen Ton für die Ausgabe generieren",
+            "default": true,
+            "example": true
           },
           "callback_url": {
             "type": "string",
