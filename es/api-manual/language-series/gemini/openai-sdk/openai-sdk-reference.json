@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Interfaz de todos los modelos Gemini (formato compatible con OpenAI)",
-    "description": "Interfaz unificada compatible con OpenAI para toda la serie de modelos de texto Gemini; selecciona el modelo específico mediante el parámetro model y admite entradas de texto e imagen.",
+    "description": "Interfaz unificada compatible con OpenAI para toda la serie de modelos de texto Gemini; selecciona el modelo específico mediante el parámetro model y admite entradas de texto, imagen y vídeo.",
     "license": {
       "name": "MIT"
     },
@@ -27,7 +27,7 @@
     "/v1/chat/completions": {
       "post": {
         "summary": "Completado de chat Gemini (todos los modelos)",
-        "description": "Selecciona el modelo de texto Gemini que deseas invocar mediante `model` en el cuerpo de la solicitud (consulta la tabla de referencia del parámetro `model` para ver todos los valores posibles).\n\n- Usa el formato OpenAI SDK / Chat Completions y devuelve el contenido de la conversación de forma síncrona\n- **Entrada de texto plano / multimodal**: entrada mixta de texto + imagen (`messages[].content`)\n- **Streaming**: establece `stream: true` para recibir la respuesta fragmento a fragmento\n\n---\n\n**Especificaciones y diferencias de los modelos**\n- **Comportamiento de 3.8**: en comparación con 3.7, mejora la ingeniería de software, los agentes, el razonamiento multipaso y la precisión multimodal; puede consumir más tokens de razonamiento / salida, especialmente con `high`. Usa `low` cuando la latencia sea crítica, el valor predeterminado `medium` para uso general y `high` para código complejo, vídeos largos o razonamiento multipaso.\n- **Comportamiento de Gemini 4 Argon**: `reasoning_effort` admite `low` / `medium` / `high`; si se omite, el modelo decide cuánto razonar. `minimal` se reduce a `low`. Usa `max_tokens` para limitar la salida; las rutas Gemini actuales no garantizan que se aplique `max_completion_tokens`. `max_tokens` acepta hasta 1,048,576, pero una solicitud devuelve como máximo 65,536 tokens con streaming o 32,768 sin streaming, razonamiento y respuesta incluidos; al alcanzar el límite devuelve `finish_reason: length`. El formato compatible con OpenAI no permite continuar salidas largas: usa [Referencia completa de la API nativa](/es/api-manual/language-series/gemini/native-api/native-api-reference). `extra_body.google.thinking_config.thinking_budget` no tiene efecto en este modelo. En llamadas a herramientas de varios turnos, devuelve sin cambios el `thought_signature` de los `tool_calls[]` anteriores; de lo contrario, la solicitud devuelve 400.\n- **Comportamiento de Gemini 4 Carbon**: las reglas de los parámetros y los límites de salida son los mismos que en `gemini-4-argon`. `reasoning_effort` admite `low` / `medium` / `high`, con `medium` por defecto; `minimal` se degrada automáticamente a `low`. Usa `max_tokens` para controlar la longitud de salida. `extra_body.google.thinking_config.thinking_budget` no tiene efecto en este modelo. En llamadas a herramientas de varios turnos, devuelve sin modificar la `thought_signature` anterior de `tool_calls[]`; de lo contrario, la solicitud devuelve 400. Este formato tampoco admite la continuación de salidas largas; usa la [continuación de la API nativa](/es/api-manual/language-series/gemini/native-api/native-api-reference) para salidas más largas. La diferencia con Argon está en el consumo: ante la misma solicitud, Carbon razona más, incluso con preguntas sencillas y especialmente con imágenes, y realiza más búsquedas web. Los tokens de razonamiento cuentan como salida y se facturan a la tarifa de salida. Establece `reasoning_effort` en `low` para controlar el coste.\n- **Comportamiento de Gemini 4 Hydrogen**: `reasoning_effort` admite `low` / `medium` / `high` / `xhigh`, con `high` por defecto. `xhigh` ofrece el razonamiento más profundo, con la mayor latencia y consumo de tokens de razonamiento; `minimal` se degrada automáticamente a `low`. Controla la longitud de salida con `max_tokens`. Acepta hasta 1,048,576, pero cada solicitud con o sin streaming devuelve hasta 65,536 tokens de razonamiento y respuesta; al llegar al límite, `finish_reason` es `length`. Este formato no admite continuación de salidas largas; usa la [continuación de la API nativa](/es/api-manual/language-series/gemini/native-api/native-api-reference) para salidas más largas. `extra_body.google.thinking_config.thinking_budget` no tiene efecto en este modelo. En llamadas a herramientas de varios turnos, devuelve sin cambios la `thought_signature` de los `tool_calls[]` anteriores; de lo contrario, la solicitud devuelve 400.\n- **Comportamiento de Gemini 4 Neon**: las reglas de los parámetros y los límites de salida son los mismos que en `gemini-4-hydrogen`. `reasoning_effort` admite `low` / `medium` / `high` / `xhigh`, con `high` por defecto; `minimal` se degrada automáticamente a `low`. Controla la longitud de salida con `max_tokens`. Este formato no admite continuación de salidas largas; usa la [continuación de la API nativa](/es/api-manual/language-series/gemini/native-api/native-api-reference) para salidas más largas. `extra_body.google.thinking_config.thinking_budget` no tiene efecto en este modelo. En llamadas a herramientas de varios turnos, devuelve sin cambios la `thought_signature` de los `tool_calls[]` anteriores; de lo contrario, la solicitud devuelve 400.\n- **Parámetros de muestreo / penalización** `temperature` / `top_p` / `frequency_penalty` / `presence_penalty`: consistente en toda la serie Gemini 3.x, los valores personalizados no afectan a la salida; `temperature` / `top_p` devuelven un 400 si están fuera de rango, y `frequency_penalty` / `presence_penalty` se ignoran y no surten efecto (no producen error).\n- **Control del razonamiento** `reasoning_effort`: `minimal` / `low` / `medium` / `high` / `xhigh` (consulta el parámetro `reasoning_effort` para ver los niveles admitidos y el valor por defecto de cada modelo); surte efecto en la serie Gemini 3.x / 4. `gemini-4-carbon` / `gemini-4-argon` / `gemini-4-hydrogen` / `gemini-4-neon` / `gemini-3.8-flash` / `gemini-3.7-flash` y la serie Pro no admiten `minimal`; si se envía, se degrada automáticamente a `low`. Solo `gemini-4-hydrogen` / `gemini-4-neon` admiten `xhigh`; enviarlo a `gemini-4-carbon` / `gemini-4-argon` lo degrada automáticamente a `high`.\n- **Rol del último turno**: el `role` del último mensaje no puede ser `assistant` (Gemini 3.5+ devuelve un error).\n- **Límite de tokens**: `gemini-3.8-flash` / `gemini-3.7-flash` / `gemini-3.6-flash` / `gemini-3.5-flash-lite` tienen un contexto de 1,048,576 y una salida máxima de 65,536. `gemini-4-carbon` / `gemini-4-argon` / `gemini-4-hydrogen` / `gemini-4-neon` comparten un contexto de 1,048,576 entre entrada, razonamiento y salida; cada solicitud devuelve hasta 65,536 tokens con streaming o 32,768 (65,536 para `gemini-4-hydrogen` / `gemini-4-neon`) sin streaming, razonamiento y respuesta incluidos. La salida real también depende del espacio restante del contexto. Este formato no admite continuación. Los demás modelos siguen sus especificaciones.\n- **ID de Gemini 2.5**: desde el 2026-10-19, `gemini-2.5-pro` / `gemini-2.5-flash` / `gemini-2.5-flash-lite` los atienden `gemini-3.8-flash` / `gemini-3.5-flash-lite` / `gemini-3.1-flash-lite-preview` y se facturan a sus precios; la respuesta muestra el ID del modelo nuevo, y el comportamiento de los parámetros sigue al modelo nuevo. `extra_body.google.thinking_config.thinking_budget` se convierte a `reasoning_effort` (consulta `extra_body`).",
+        "description": "Selecciona el modelo de texto Gemini que deseas invocar mediante `model` en el cuerpo de la solicitud (consulta la tabla de referencia del parámetro `model` para ver todos los valores posibles).\n\n- Usa el formato OpenAI SDK / Chat Completions y devuelve el contenido de la conversación de forma síncrona\n- **Entrada de texto plano / multimodal**: combina texto, imágenes y vídeos (`messages[].content`)\n- **Streaming**: establece `stream: true` para recibir la respuesta fragmento a fragmento\n\n---\n\n**Especificaciones y diferencias de los modelos**\n- **Comportamiento de 3.8**: en comparación con 3.7, mejora la ingeniería de software, los agentes, el razonamiento multipaso y la precisión multimodal; puede consumir más tokens de razonamiento / salida, especialmente con `high`. Usa `low` cuando la latencia sea crítica, el valor predeterminado `medium` para uso general y `high` para código complejo, vídeos largos o razonamiento multipaso.\n- **Comportamiento de Gemini 4 Argon**: `reasoning_effort` admite `low` / `medium` / `high`; si se omite, el modelo decide cuánto razonar. `minimal` se reduce a `low`. Usa `max_tokens` para limitar la salida; las rutas Gemini actuales no garantizan que se aplique `max_completion_tokens`. `max_tokens` acepta hasta 1,048,576, pero una solicitud devuelve como máximo 65,536 tokens con streaming o 32,768 sin streaming, razonamiento y respuesta incluidos; al alcanzar el límite devuelve `finish_reason: length`. El formato compatible con OpenAI no permite continuar salidas largas: usa [Referencia completa de la API nativa](/es/api-manual/language-series/gemini/native-api/native-api-reference). `extra_body.google.thinking_config.thinking_budget` no tiene efecto en este modelo. En llamadas a herramientas de varios turnos, devuelve sin cambios el `thought_signature` de los `tool_calls[]` anteriores; de lo contrario, la solicitud devuelve 400.\n- **Comportamiento de Gemini 4 Carbon**: las reglas de los parámetros y los límites de salida son los mismos que en `gemini-4-argon`. `reasoning_effort` admite `low` / `medium` / `high`, con `medium` por defecto; `minimal` se degrada automáticamente a `low`. Usa `max_tokens` para controlar la longitud de salida. `extra_body.google.thinking_config.thinking_budget` no tiene efecto en este modelo. En llamadas a herramientas de varios turnos, devuelve sin modificar la `thought_signature` anterior de `tool_calls[]`; de lo contrario, la solicitud devuelve 400. Este formato tampoco admite la continuación de salidas largas; usa la [continuación de la API nativa](/es/api-manual/language-series/gemini/native-api/native-api-reference) para salidas más largas. La diferencia con Argon está en el consumo: ante la misma solicitud, Carbon razona más, incluso con preguntas sencillas y especialmente con imágenes, y realiza más búsquedas web. Los tokens de razonamiento cuentan como salida y se facturan a la tarifa de salida. Establece `reasoning_effort` en `low` para controlar el coste.\n- **Comportamiento de Gemini 4 Hydrogen**: `reasoning_effort` admite `low` / `medium` / `high` / `xhigh`, con `high` por defecto. `xhigh` ofrece el razonamiento más profundo, con la mayor latencia y consumo de tokens de razonamiento; `minimal` se degrada automáticamente a `low`. Controla la longitud de salida con `max_tokens`. Acepta hasta 1,048,576, pero cada solicitud con o sin streaming devuelve hasta 65,536 tokens de razonamiento y respuesta; al llegar al límite, `finish_reason` es `length`. Este formato no admite continuación de salidas largas; usa la [continuación de la API nativa](/es/api-manual/language-series/gemini/native-api/native-api-reference) para salidas más largas. `extra_body.google.thinking_config.thinking_budget` no tiene efecto en este modelo. En llamadas a herramientas de varios turnos, devuelve sin cambios la `thought_signature` de los `tool_calls[]` anteriores; de lo contrario, la solicitud devuelve 400.\n- **Comportamiento de Gemini 4 Neon**: las reglas de los parámetros y los límites de salida son los mismos que en `gemini-4-hydrogen`. `reasoning_effort` admite `low` / `medium` / `high` / `xhigh`, con `high` por defecto; `minimal` se degrada automáticamente a `low`. Controla la longitud de salida con `max_tokens`. Este formato no admite continuación de salidas largas; usa la [continuación de la API nativa](/es/api-manual/language-series/gemini/native-api/native-api-reference) para salidas más largas. `extra_body.google.thinking_config.thinking_budget` no tiene efecto en este modelo. En llamadas a herramientas de varios turnos, devuelve sin cambios la `thought_signature` de los `tool_calls[]` anteriores; de lo contrario, la solicitud devuelve 400.\n- **Parámetros de muestreo / penalización** `temperature` / `top_p` / `frequency_penalty` / `presence_penalty`: consistente en toda la serie Gemini 3.x, los valores personalizados no afectan a la salida; `temperature` / `top_p` devuelven un 400 si están fuera de rango, y `frequency_penalty` / `presence_penalty` se ignoran y no surten efecto (no producen error).\n- **Control del razonamiento** `reasoning_effort`: `minimal` / `low` / `medium` / `high` / `xhigh` (consulta el parámetro `reasoning_effort` para ver los niveles admitidos y el valor por defecto de cada modelo); surte efecto en la serie Gemini 3.x / 4. `gemini-4-carbon` / `gemini-4-argon` / `gemini-4-hydrogen` / `gemini-4-neon` / `gemini-3.8-flash` / `gemini-3.7-flash` y la serie Pro no admiten `minimal`; si se envía, se degrada automáticamente a `low`. Solo `gemini-4-hydrogen` / `gemini-4-neon` admiten `xhigh`; enviarlo a `gemini-4-carbon` / `gemini-4-argon` lo degrada automáticamente a `high`.\n- **Rol del último turno**: el `role` del último mensaje no puede ser `assistant` (Gemini 3.5+ devuelve un error).\n- **Límite de tokens**: `gemini-3.8-flash` / `gemini-3.7-flash` / `gemini-3.6-flash` / `gemini-3.5-flash-lite` tienen un contexto de 1,048,576 y una salida máxima de 65,536. `gemini-4-carbon` / `gemini-4-argon` / `gemini-4-hydrogen` / `gemini-4-neon` comparten un contexto de 1,048,576 entre entrada, razonamiento y salida; cada solicitud devuelve hasta 65,536 tokens con streaming o 32,768 (65,536 para `gemini-4-hydrogen` / `gemini-4-neon`) sin streaming, razonamiento y respuesta incluidos. La salida real también depende del espacio restante del contexto. Este formato no admite continuación. Los demás modelos siguen sus especificaciones.\n- **ID de Gemini 2.5**: desde el 2026-10-19, `gemini-2.5-pro` / `gemini-2.5-flash` / `gemini-2.5-flash-lite` los atienden `gemini-3.8-flash` / `gemini-3.5-flash-lite` / `gemini-3.1-flash-lite-preview` y se facturan a sus precios; la respuesta muestra el ID del modelo nuevo, y el comportamiento de los parámetros sigue al modelo nuevo. `extra_body.google.thinking_config.thinking_budget` se convierte a `reasoning_effort` (consulta `extra_body`).",
         "operationId": "geminiChatCompletions",
         "tags": [
           "Completado de chat"
@@ -136,6 +136,49 @@
                             }
                           }
                         ]
+                      }
+                    ]
+                  }
+                },
+                "video": {
+                  "summary": "Entrada de vídeo (texto + vídeo)",
+                  "value": {
+                    "model": "gemini-3.6-flash",
+                    "messages": [
+                      {
+                        "role": "user",
+                        "content": [
+                          {
+                            "type": "text",
+                            "text": "¿Qué ocurre en este vídeo?"
+                          },
+                          {
+                            "type": "video_url",
+                            "video_url": {
+                              "url": "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "url_context": {
+                  "summary": "Contexto de URL",
+                  "value": {
+                    "model": "gemini-3.6-flash",
+                    "messages": [
+                      {
+                        "role": "user",
+                        "content": "Resume los puntos clave de esta página: https://www.iana.org/help/example-domains"
+                      }
+                    ],
+                    "tools": [
+                      {
+                        "type": "function",
+                        "function": {
+                          "name": "urlContext"
+                        }
                       }
                     ]
                   }
@@ -552,7 +595,7 @@
           "tools": {
             "type": "array",
             "nullable": true,
-            "description": "List of tool definitions for Function Calling.",
+            "description": "Usa `tools` para declarar funciones personalizadas. En las rutas que convierten la solicitud al formato nativo de Gemini o utilizan el endpoint de Vertex compatible con OpenAI, estos nombres activan herramientas integradas. Por ejemplo, para leer una URL usa `{\"type\":\"function\",\"function\":{\"name\":\"urlContext\"}}`.\n\n- `googleSearch` — Ejecuta búsquedas de Google. A partir de Gemini 3, cada consulta no vacía se cobra una sola vez por respuesta candidata, aunque se repita.\n- `codeExecution` — Ejecuta código.\n- `urlContext` — Lee hasta 20 URL del prompt por solicitud. Las páginas recuperadas se cobran a la tarifa de tokens de entrada. Si la misma solicitud realiza una búsqueda de Google, el contenido de las páginas es gratuito y la búsqueda se cobra según la tarifa habitual.",
             "items": {
               "$ref": "#/components/schemas/Tool"
             }
@@ -645,6 +688,9 @@
           },
           {
             "$ref": "#/components/schemas/ImageContent"
+          },
+          {
+            "$ref": "#/components/schemas/VideoContent"
           }
         ]
       },
@@ -698,6 +744,46 @@
                 "example": "https://example.com/image.png"
               }
             }
+          }
+        }
+      },
+      "VideoContent": {
+        "title": "Contenido de vídeo",
+        "type": "object",
+        "required": [
+          "type",
+          "video_url"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "video_url"
+            ],
+            "description": "Tipo de contenido"
+          },
+          "video_url": {
+            "description": "Pasa la URL pública del vídeo o un URI `data:video/mp4;base64,...` como cadena o en el campo `url` de un objeto. El vídeo se factura por los tokens de entrada que lee el modelo.\n\nAl convertir la solicitud al formato nativo de Gemini, las imágenes y los vídeos comparten un límite por mensaje. Si se supera, la pasarela devuelve HTTP 400 (`too_many_media`). Las extensiones de vídeo reconocidas incluyen `.mp4`, `.mov`, `.webm`, `.avi`, `.mpeg`, `.mpg`, `.mpegps`, `.wmv`, `.flv`, `.3gp`.\n\nLa pasarela rechaza en la validación inicial las URL mal formadas o de una red privada con HTTP 400 (`invalid_media_url`). Si falta la URL durante la conversión o si el contenido descargado se identifica como texto, HTML u otro tipo que no sea vídeo, devuelve HTTP 400 (`invalid_video_url`). Ninguno de estos errores genera cargos. Cuando se reenvía directamente la URL, el proveedor comprueba el contenido.",
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "url"
+                ],
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "minLength": 1,
+                    "example": "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4"
+                  }
+                }
+              },
+              {
+                "type": "string",
+                "minLength": 1,
+                "example": "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4"
+              }
+            ]
           }
         }
       },
@@ -943,7 +1029,7 @@
             "properties": {
               "name": {
                 "type": "string",
-                "description": "Name of the function to call."
+                "description": "Nombre de la función. Consulta `tools` para conocer el uso de los nombres integrados `googleSearch`, `codeExecution` y `urlContext`."
               },
               "description": {
                 "type": "string",
