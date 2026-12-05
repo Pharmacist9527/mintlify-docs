@@ -60,6 +60,26 @@
                     ]
                   }
                 },
+                "url_context": {
+                  "summary": "网址读取（URL context）",
+                  "value": {
+                    "contents": [
+                      {
+                        "role": "user",
+                        "parts": [
+                          {
+                            "text": "总结这个页面的要点：https://www.iana.org/help/example-domains"
+                          }
+                        ]
+                      }
+                    ],
+                    "tools": [
+                      {
+                        "urlContext": {}
+                      }
+                    ]
+                  }
+                },
                 "simple_text": {
                   "summary": "单轮纯文本对话",
                   "value": {
@@ -458,7 +478,7 @@
           },
           "tools": {
             "type": "array",
-            "description": "模型可调用的工具列表，支持三类：\n\n- `functionDeclarations`：函数调用\n- `codeExecution`：代码执行\n- `googleSearch`：联网搜索（Google Search grounding）。写成 `{\"googleSearch\": {}}`（驼峰；写成蛇形 `google_search` 会返回 400），全部 Gemini 文本模型可用。响应的 `candidates[].groundingMetadata` 带本次执行的搜索词（`webSearchQueries`），通常也带来源。搜索费按模型实际执行的搜索词计：Gemini 3 及以上每个非空搜索词计 1 次，一次请求可能计多次；Gemini 2.5 每次请求最多计 1 次，且只在返回来源时计费",
+            "description": "模型可调用的工具列表，支持四类：\n\n- `functionDeclarations`：函数调用\n- `codeExecution`：代码执行\n- `googleSearch`：使用 `{\"googleSearch\": {}}` 启用联网搜索。响应可在 `candidates[].groundingMetadata.webSearchQueries` 中返回搜索词。Gemini 3 及以上按每个候选回答中去重后的非空搜索词数计费，一次请求可产生多次搜索费。本页列出的 Gemini 2.5 旧型号 ID 按其映射到的新模型计费。\n- `urlContext`：使用 `{\"urlContext\": {}}` 读取提示词中的公开网址，也接受 `url_context`。Google 的网址读取工具每次最多处理 20 个网址，抓取时遵守网站的 `robots.txt`。视频、音频、YouTube 视频和付费墙后的内容均不支持。响应中的 `candidates[].urlContextMetadata` 可列出尝试读取的网址及结果。读回内容计入 `usageMetadata.toolUsePromptTokenCount`，按输入 token 价格计费。同一次请求实际执行联网搜索时，这部分 token 免费，搜索费用按上述规则计算。",
             "items": {
               "type": "object"
             },
@@ -743,6 +763,9 @@
             "items": {
               "type": "object"
             }
+          },
+          "urlContextMetadata": {
+            "$ref": "#/components/schemas/UrlContextMetadata"
           }
         }
       },
@@ -787,6 +810,11 @@
             "type": "integer",
             "description": "输入内容的 token 数量",
             "example": 4
+          },
+          "toolUsePromptTokenCount": {
+            "type": "integer",
+            "description": "工具读回内容的 token 数量（如网址读取读到的网页），单独计数，不含在 `promptTokenCount` 里。只开网址读取时按输入价计费；同一请求执行了联网搜索时这部分不计费",
+            "example": 276
           },
           "cachedContentTokenCount": {
             "type": "integer",
@@ -878,6 +906,9 @@
           "continuationToken": {
             "type": "string",
             "description": "长输出续写令牌（仅 `gemini-4-argon` / `gemini-4-carbon` / `gemini-4-hydrogen` / `gemini-4-neon`）。`CONTINUATION` 时带最新令牌重发原请求，生成配置保持不变；`MAX_TOKENS` 时也可能返回令牌，必须手动提高累计 `maxOutputTokens` 才能恢复。结束时从带 `finishReason` 的最后一块读取最新令牌。"
+          },
+          "urlContextMetadata": {
+            "$ref": "#/components/schemas/UrlContextMetadata"
           }
         }
       },
@@ -1167,6 +1198,30 @@
         "properties": {
           "codeExecutionResult": {
             "$ref": "#/components/schemas/CodeExecutionResult"
+          }
+        }
+      },
+      "UrlContextMetadata": {
+        "type": "object",
+        "description": "网址读取工具报告的抓取结果。",
+        "properties": {
+          "urlMetadata": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "retrievedUrl": {
+                  "type": "string",
+                  "description": "尝试读取的网址。",
+                  "example": "https://www.iana.org/help/example-domains"
+                },
+                "urlRetrievalStatus": {
+                  "type": "string",
+                  "description": "该网址的读取状态。",
+                  "example": "URL_RETRIEVAL_STATUS_SUCCESS"
+                }
+              }
+            }
           }
         }
       }
