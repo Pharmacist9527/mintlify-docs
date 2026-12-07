@@ -1,0 +1,431 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Happy Wan 1.0 動画編集 API",
+    "description": "Happy Wan 1.0 でテキストプロンプトを使って既存の動画を編集します。",
+    "license": {
+      "name": "MIT"
+    },
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://api.evolink.ai",
+      "description": "本番環境"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "動画生成",
+      "description": "AI動画生成関連API"
+    }
+  ],
+  "paths": {
+    "/v1/videos/generations": {
+      "post": {
+        "summary": "Happy Wan 1.0 動画編集",
+        "description": "- 既存の動画に対し、スタイルの変更、画面内の要素の削除・置換、照明の変更をプロンプトで指示できます。\n- **`video_urls` に 1 本以上の動画と、`prompt` に編集指示を指定してください。** 参照画像・音声は任意です。\n- 出力時間は元動画と同じですが、約 0.2 秒短くなる場合があります。\n- `duration` は `-1`、`aspect_ratio` は `adaptive` に固定されているため省略してください。他の値を指定すると HTTP 400 が返ります。\n- 素材には公開アクセス可能な HTTP または HTTPS の URL を指定してください。\n- 非同期処理モード、返却されたタスク ID で[ステータスを照会](/ja/api-manual/task-management/get-task-detail)\n- 動画リンクの有効期間は通常 7 日間です。早めに失効する場合もあるため、速やかにダウンロードしてください。\n- このモデルでは `seed` を指定しても無視されます。\n- 送信したタスクは**キャンセルできません**。\n\n## 課金について\n\n- **課金対象の秒数** = 入力動画の長さ（秒未満切り上げ） + 出力動画の長さ。\n- 入力動画は出力と同じ秒単価で課金されます。出力動画の長さは元動画とほぼ同じです。\n- 入力動画の計測時間（取得できなければ `45` 秒）に基づいて仮確保し、成功後は実際の出力時間で精算します。\n- **解像度別の料金倍率**：`480p` は 1 倍（基準）、`720p` は 2 倍、`1080p` は 4 倍です。\n- 音声の有無（`generate_audio`）や `mov`・`mp4` の形式によって**料金は変わりません**。\n- **タスク失敗時は課金されず**、凍結された金額は全額返却されます",
+        "tags": [
+          "動画生成"
+        ],
+        "operationId": "createHappyWan10VideoEdit",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VideoGenerationRequest"
+              },
+              "examples": {
+                "basic": {
+                  "summary": "動画編集の例",
+                  "value": {
+                    "model": "happywan-1.0-video-edit",
+                    "prompt": "Video 1 を水彩画風にして、左側の通行人を消す。",
+                    "video_urls": [
+                      "https://example.com/source.mp4"
+                    ],
+                    "quality": "720p"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "動画生成タスクの作成に成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoGenerationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "リクエストパラメータが不正です",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "invalid_parameter",
+                    "message": "Invalid request parameters",
+                    "type": "invalid_request_error"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未認証、トークンが無効または期限切れです",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Invalid or expired token",
+                    "type": "authentication_error"
+                  }
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "クォータ不足のため、チャージが必要です",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "insufficient_quota",
+                    "message": "Insufficient quota. Please top up your account.",
+                    "type": "insufficient_quota"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "この API キーではこのモデルを使用できません。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "KEY_MODEL_NOT_ALLOWED",
+                    "message": "This API key does not allow this model.",
+                    "type": "permission_error"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "レート制限を超えました",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "rate_limit_exceeded",
+                    "message": "Too many requests, please try again later",
+                    "type": "rate_limit_error"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "サーバー内部エラー",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "internal_error",
+                    "message": "Internal server error",
+                    "type": "api_error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "VideoGenerationRequest": {
+        "type": "object",
+        "required": [
+          "model",
+          "prompt",
+          "video_urls"
+        ],
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "モデル名。`happywan-1.0-video-edit` を指定します。",
+            "enum": [
+              "happywan-1.0-video-edit"
+            ],
+            "example": "happywan-1.0-video-edit",
+            "default": "happywan-1.0-video-edit"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "テキストプロンプト（必須）。モデルは先頭の `25000` 文字までを使用します。UTF-8 で `60000` バイト（漢字で約 20000 字）を超えると HTTP 400 が返ります。プロンプトでは `Image 1`、`Video 1`、`Audio 1`（中国語では `图1`、`视频1`、`音频1`）で参照します。番号は素材の種類ごとに 1 から始まります。",
+            "example": "Video 1 を水彩画風にして、左側の通行人を消す。",
+            "pattern": "\\S"
+          },
+          "video_urls": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri",
+              "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://"
+            },
+            "maxItems": 10,
+            "description": "編集対象の動画（`Video 1`）。**1 本以上必須**。最大 10 本、合計 45 秒までです。入力動画は出力と同じ秒単価で課金されます。",
+            "example": [
+              "https://example.com/source.mp4"
+            ],
+            "minItems": 1
+          },
+          "image_urls": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri",
+              "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://"
+            },
+            "maxItems": 50,
+            "description": "参照画像の URL。**最大 50 枚**。プロンプトでは順に `Image 1` から `Image N` として参照します。無料です。",
+            "example": [
+              "https://example.com/reference.jpg"
+            ]
+          },
+          "audio_urls": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri",
+              "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://"
+            },
+            "maxItems": 10,
+            "description": "参照音声の URL。**最大 10 件、合計 45 秒まで**。プロンプトでは順に `Audio 1` から `Audio N` として参照します。無料です。出力音声は `generate_audio` で設定します。",
+            "example": [
+              "https://example.com/voice.mp3"
+            ]
+          },
+          "duration": {
+            "type": "integer",
+            "enum": [
+              -1
+            ],
+            "default": -1,
+            "description": "`-1` 固定で、出力時間は元動画に従います。この項目は省略してください。他の値では HTTP 400 が返ります。"
+          },
+          "aspect_ratio": {
+            "type": "string",
+            "enum": [
+              "adaptive"
+            ],
+            "default": "adaptive",
+            "description": "元動画のアスペクト比に固定されます。この項目は省略してください。他の値では HTTP 400 が返ります。"
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "480p",
+              "720p",
+              "1080p"
+            ],
+            "default": "720p",
+            "description": "出力解像度。既定値は `720p` です。料金倍率は `480p` が 1 倍（基準）、`720p` が 2 倍、`1080p` が 4 倍です。",
+            "example": "720p"
+          },
+          "generate_audio": {
+            "type": "boolean",
+            "default": true,
+            "description": "出力動画に音声トラックを含めるか指定します。既定値は `true` です。音声の有無で料金は変わりません。",
+            "example": true
+          },
+          "output_format": {
+            "type": "string",
+            "enum": [
+              "mp4",
+              "mov"
+            ],
+            "default": "mp4",
+            "description": "出力動画のコンテナ形式。既定値は `mp4` です。どちらの形式でも料金は同じです。",
+            "example": "mp4"
+          },
+          "callback_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "タスク完了後の HTTPS コールバックアドレス\n\n**コールバックタイミング：**\n- タスクの完了時（`completed`）または失敗時（`failed`）に通知します。\n\n**セキュリティ制限：**\n- HTTPS プロトコルのみ対応\n- プライベートIPアドレスへのコールバックは禁止（127.0.0.1、10.x.x.x、172.16-31.x.x、192.168.x.x など）\n- URL の長さは `2048` バイトまでです。\n\n**コールバックメカニズム：**\n- タイムアウト：`10` 秒\n- 失敗後最大 `3` 回リトライ（失敗後 `1`/`2`/`4` 秒でそれぞれリトライ）\n- コールバックのリクエスト本文には、タスク照会 API の応答フィールドが含まれます。\n- 2xx ステータスコードを成功とみなし、その他のステータスコードでリトライをトリガー",
+            "example": "https://your-domain.com/webhooks/video-task-completed",
+            "maxLength": 2048
+          }
+        }
+      },
+      "VideoGenerationResponse": {
+        "type": "object",
+        "properties": {
+          "created": {
+            "type": "integer",
+            "description": "タスク作成タイムスタンプ",
+            "example": 1761313744
+          },
+          "id": {
+            "type": "string",
+            "description": "タスク ID",
+            "example": "task-unified-1774857405-abc123"
+          },
+          "model": {
+            "type": "string",
+            "description": "実際に使用されたモデル名",
+            "example": "happywan-1.0-video-edit"
+          },
+          "object": {
+            "type": "string",
+            "enum": [
+              "video.generation.task"
+            ],
+            "description": "タスクタイプ"
+          },
+          "progress": {
+            "type": "integer",
+            "description": "タスク進捗率（0-100）",
+            "minimum": 0,
+            "maximum": 100,
+            "example": 0
+          },
+          "status": {
+            "type": "string",
+            "description": "タスクステータス",
+            "enum": [
+              "processing",
+              "completed",
+              "failed"
+            ],
+            "example": "processing"
+          },
+          "task_info": {
+            "$ref": "#/components/schemas/VideoTaskInfo",
+            "description": "動画タスクの詳細情報"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "image",
+              "audio",
+              "video"
+            ],
+            "description": "タスク出力タイプ",
+            "example": "video"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/VideoUsage",
+            "description": "使用量と課金情報"
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "エラーコード識別子"
+              },
+              "message": {
+                "type": "string",
+                "description": "エラーの説明"
+              },
+              "type": {
+                "type": "string",
+                "description": "エラータイプ"
+              }
+            }
+          }
+        }
+      },
+      "VideoTaskInfo": {
+        "type": "object",
+        "properties": {
+          "can_cancel": {
+            "type": "boolean",
+            "description": "タスクをキャンセルできるかどうか。Happy Wan 1.0 では常に `false` です。",
+            "example": false
+          },
+          "estimated_time": {
+            "type": "integer",
+            "description": "推定完了時間（秒）",
+            "minimum": 0,
+            "example": 3600
+          },
+          "video_duration": {
+            "type": "integer",
+            "description": "作成時は `-1` が返ります。完成動画の長さは元動画に従います。",
+            "example": -1
+          }
+        }
+      },
+      "VideoUsage": {
+        "type": "object",
+        "description": "使用量と課金情報",
+        "properties": {
+          "billing_rule": {
+            "type": "string",
+            "description": "課金ルール",
+            "enum": [
+              "per_call",
+              "per_token",
+              "per_second"
+            ],
+            "example": "per_second"
+          },
+          "credits_reserved": {
+            "type": "number",
+            "description": "推定消費クレジット",
+            "minimum": 0,
+            "example": 50
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "**すべてのエンドポイントで Bearer トークンによる認証が必要です。**\n\n**APIキーの取得：**\n\n[APIキー管理ページ](https://evolink.ai/dashboard/keys) にアクセスしてAPIキーを取得してください\n\n**リクエストヘッダーに以下を追加：**\n```\nAuthorization: Bearer YOUR_API_KEY\n```"
+      }
+    }
+  }
+}
