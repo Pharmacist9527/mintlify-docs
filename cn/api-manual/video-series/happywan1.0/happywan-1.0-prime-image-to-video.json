@@ -1,0 +1,492 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Happy Wan 1.0 Prime Image-to-Video 接口",
+    "description": "Happy Wan 1.0 Prime 图生视频，由首帧、尾帧或首尾帧生成最长 45 秒的视频",
+    "license": {
+      "name": "MIT"
+    },
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://api.evolink.ai",
+      "description": "生产环境"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Video Generation",
+      "description": "AI视频生成相关接口"
+    }
+  ],
+  "paths": {
+    "/v1/videos/generations": {
+      "post": {
+        "summary": "Happy Wan 1.0 Prime Image-to-Video 图生视频",
+        "description": "- 由首帧（`image_start`）、尾帧（`image_end`）或首尾帧生成视频\n- **支持只传尾帧**：只传 `image_end`、不传 `image_start` 时，视频会以该画面结束\n- 不接受参考视频和参考音频；需要时请用 [Happy Wan 1.0 Prime 参考生视频](/cn/api-manual/video-series/happywan1.0/happywan-1.0-prime-reference-video)\n- 素材请使用可公开访问的 HTTP 或 HTTPS 链接。\n- 异步处理模式，使用返回的任务ID [进行查询](/cn/api-manual/task-management/get-task-detail)\n- 视频链接通常有效 7 天，个别链接可能提前过期，请及时下载。\n- 本代模型不支持 `seed`，传入会被忽略\n- 任务提交后**不支持取消**\n\n## 计费说明\n\n- **计费公式**：计费时长 = 输出视频时长，按秒计费\n- 输入的首尾帧**不计费**\n- **分辨率倍率**：`480p` = 1x（基准）、`720p` = 2.06x、`1080p` = 4.12x\n- `duration` 传 `-1`（智能时长）时按 `45` 秒顶格预扣，任务成功后按实际产出时长结算，差额自动退回\n- 开启或关闭音轨（`generate_audio`）、选择 `mov` 或 `mp4`，**价格相同**\n- **任务失败不计费**，已冻结额度全额退回",
+        "tags": [
+          "Video Generation"
+        ],
+        "operationId": "createHappyWan10PrimeimageToVideo",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VideoGenerationRequest"
+              },
+              "examples": {
+                "basic": {
+                  "summary": "图生视频示例",
+                  "value": {
+                    "model": "happywan-1.0-prime-image-to-video",
+                    "prompt": "镜头缓缓推近，主体转身望向光源",
+                    "image_start": "https://example.com/first-frame.jpg",
+                    "duration": 5,
+                    "quality": "720p"
+                  }
+                },
+                "last_frame_only": {
+                  "summary": "只传尾帧",
+                  "value": {
+                    "model": "happywan-1.0-prime-image-to-video",
+                    "prompt": "画面最终定格在这个构图上",
+                    "image_end": "https://example.com/last-frame.jpg",
+                    "duration": 5
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "视频生成任务创建成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoGenerationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "invalid_parameter",
+                    "message": "Invalid request parameters",
+                    "type": "invalid_request_error"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未认证、Token无效或过期",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Invalid or expired token",
+                    "type": "authentication_error"
+                  }
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "配额不足、需要充值",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "insufficient_quota",
+                    "message": "Insufficient quota. Please top up your account.",
+                    "type": "insufficient_quota"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "当前 API 密钥无权使用此模型",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "KEY_MODEL_NOT_ALLOWED",
+                    "message": "This API key does not allow this model.",
+                    "type": "permission_error"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "请求频率超限",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "rate_limit_exceeded",
+                    "message": "Too many requests, please try again later",
+                    "type": "rate_limit_error"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "服务器内部错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "internal_error",
+                    "message": "Internal server error",
+                    "type": "api_error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "VideoGenerationRequest": {
+        "type": "object",
+        "required": [
+          "model"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "image_start"
+            ]
+          },
+          {
+            "required": [
+              "image_end"
+            ]
+          },
+          {
+            "required": [
+              "image_urls"
+            ]
+          }
+        ],
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "模型名称，固定为 `happywan-1.0-prime-image-to-video`",
+            "enum": [
+              "happywan-1.0-prime-image-to-video"
+            ],
+            "example": "happywan-1.0-prime-image-to-video",
+            "default": "happywan-1.0-prime-image-to-video"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "文本提示词，可选。最大长度 `25000` 字符（超出部分自动截断），且 UTF-8 编码后不超过 `60000` 字节（约 20000 个汉字），超过返回 400。",
+            "example": "The camera slowly pushes in as the subject turns towards the light"
+          },
+          "image_start": {
+            "type": "string",
+            "format": "uri",
+            "description": "首帧图片链接。也可用 `image_urls` 指定首帧。",
+            "example": "https://example.com/first-frame.jpg",
+            "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://"
+          },
+          "image_end": {
+            "type": "string",
+            "format": "uri",
+            "description": "尾帧图片 URL。可单独使用（只传尾帧），也可与 `image_start` 一起使用。",
+            "example": "https://example.com/last-frame.jpg",
+            "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://"
+          },
+          "image_urls": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri",
+              "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://"
+            },
+            "minItems": 1,
+            "maxItems": 2,
+            "description": "单独使用时，`image_urls[0]` 为首帧，`image_urls[1]` 为尾帧。与 `image_start` 或 `image_end` 同用时，依次补全未指定的帧。合计最多 2 张。"
+          },
+          "duration": {
+            "type": "integer",
+            "oneOf": [
+              {
+                "const": -1
+              },
+              {
+                "minimum": 2,
+                "maximum": 45
+              }
+            ],
+            "default": 5,
+            "description": "输出视频时长（秒）：`2` ~ `45` 之间的整数，或 `-1` 智能时长（由模型决定长度，按 45 秒顶格预扣）。",
+            "example": 5
+          },
+          "aspect_ratio": {
+            "type": "string",
+            "enum": [
+              "adaptive",
+              "16:9",
+              "9:16",
+              "1:1",
+              "4:3",
+              "3:4",
+              "21:9"
+            ],
+            "default": "adaptive",
+            "description": "输出视频宽高比，默认为 `adaptive`，即由模型根据输入素材和提示词自动选择。",
+            "example": "adaptive"
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "480p",
+              "720p",
+              "1080p"
+            ],
+            "default": "720p",
+            "description": "输出视频分辨率，默认为 `720p`。计费倍率：`480p` = 1x（基准）、`720p` = 2.06x、`1080p` = 4.12x。",
+            "example": "720p"
+          },
+          "generate_audio": {
+            "type": "boolean",
+            "default": true,
+            "description": "输出视频是否包含音轨，默认为 `true`。开或关价格相同。",
+            "example": true
+          },
+          "output_format": {
+            "type": "string",
+            "enum": [
+              "mp4",
+              "mov"
+            ],
+            "default": "mp4",
+            "description": "输出视频的封装格式，默认为 `mp4`。两种格式价格相同。",
+            "example": "mp4"
+          },
+          "callback_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "任务完成后的 HTTPS 回调地址\n\n**回调时机：**\n- 任务完成（completed）或失败（failed）时触发\n\n**安全限制：**\n- 仅支持 HTTPS 协议\n- 禁止回调到内网 IP 地址（127.0.0.1、10.x.x.x、172.16-31.x.x、192.168.x.x 等）\n- URL 长度不超过 `2048` 字节\n\n**回调机制：**\n- 超时时间：`10` 秒\n- 失败后最多重试 `3` 次（分别在失败后 `1`/`2`/`4` 秒重试）\n- 回调请求体包含任务查询接口返回的字段\n- 返回 2xx 状态码视为成功，其他状态码触发重试",
+            "example": "https://your-domain.com/webhooks/video-task-completed",
+            "maxLength": 2048
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "anyOf": [
+                {
+                  "required": [
+                    "image_start"
+                  ]
+                },
+                {
+                  "required": [
+                    "image_end"
+                  ]
+                }
+              ]
+            },
+            "then": {
+              "properties": {
+                "image_urls": {
+                  "maxItems": 1
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "image_start",
+                "image_end"
+              ]
+            },
+            "then": {
+              "properties": {
+                "image_urls": {
+                  "maxItems": 0
+                }
+              }
+            }
+          }
+        ]
+      },
+      "VideoGenerationResponse": {
+        "type": "object",
+        "properties": {
+          "created": {
+            "type": "integer",
+            "description": "任务创建时间戳",
+            "example": 1761313744
+          },
+          "id": {
+            "type": "string",
+            "description": "任务ID",
+            "example": "task-unified-1774857405-abc123"
+          },
+          "model": {
+            "type": "string",
+            "description": "实际使用的模型名称",
+            "example": "happywan-1.0-prime-image-to-video"
+          },
+          "object": {
+            "type": "string",
+            "enum": [
+              "video.generation.task"
+            ],
+            "description": "任务的具体类型"
+          },
+          "progress": {
+            "type": "integer",
+            "description": "任务进度百分比 (0-100)",
+            "minimum": 0,
+            "maximum": 100,
+            "example": 0
+          },
+          "status": {
+            "type": "string",
+            "description": "任务状态",
+            "enum": [
+              "processing",
+              "completed",
+              "failed"
+            ],
+            "example": "processing"
+          },
+          "task_info": {
+            "$ref": "#/components/schemas/VideoTaskInfo",
+            "description": "视频任务详细信息"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "image",
+              "audio",
+              "video"
+            ],
+            "description": "任务的输出类型",
+            "example": "video"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/VideoUsage",
+            "description": "使用量和计费信息"
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "错误代码标识符"
+              },
+              "message": {
+                "type": "string",
+                "description": "错误描述信息"
+              },
+              "type": {
+                "type": "string",
+                "description": "错误类型"
+              }
+            }
+          }
+        }
+      },
+      "VideoTaskInfo": {
+        "type": "object",
+        "properties": {
+          "can_cancel": {
+            "type": "boolean",
+            "description": "任务是否可以取消。Happy Wan 1.0 任务不支持取消，恒为 `false`。",
+            "example": false
+          },
+          "estimated_time": {
+            "type": "integer",
+            "description": "预估完成时间（秒）",
+            "minimum": 0,
+            "example": 3600
+          },
+          "video_duration": {
+            "type": "integer",
+            "description": "创建任务时指定的输出时长（秒）。智能时长返回 `-1`。",
+            "example": 5
+          }
+        }
+      },
+      "VideoUsage": {
+        "type": "object",
+        "description": "使用量和计费信息",
+        "properties": {
+          "billing_rule": {
+            "type": "string",
+            "description": "计费规则",
+            "enum": [
+              "per_call",
+              "per_token",
+              "per_second"
+            ],
+            "example": "per_second"
+          },
+          "credits_reserved": {
+            "type": "number",
+            "description": "预估消耗积分数",
+            "minimum": 0,
+            "example": 50
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "**所有接口均需要使用 Bearer Token 进行认证**\n\n**获取 API Key：**\n\n访问 [API Key 管理页面](https://evolink.ai/dashboard/keys) 获取您的 API Key\n\n**使用时在请求头中添加：**\n```\nAuthorization: Bearer YOUR_API_KEY\n```"
+      }
+    }
+  }
+}
