@@ -23,7 +23,7 @@
     "/v1/videos/generations": {
       "post": {
         "summary": "kling-v4-image-to-video API",
-        "description": "- Kling-4.0 Image to Video (kling-v4-image-to-video) generates videos from images\n- Supports first and last frames, as well as intermediate frames between them\n- The aspect ratio is determined by the first-frame image, **`aspect_ratio` is not accepted**\n- Asynchronous processing mode, use the returned task ID to [query status](/en/api-manual/task-management/get-task-detail)\n- Generated video links are valid for 7 days, please save them promptly\n- In rare cases, generated results are delivered via official original links, which may expire in less than 7 days. Download and save them promptly.",
+        "description": "- Kling-4.0 Image to Video (kling-v4-image-to-video) generates videos from images\n- Supports first and last frames, as well as intermediate frames between them\n- The first frame is optional: provide `image_start` or at least one intermediate frame in `keyframes`; `image_end` alone is not accepted\n- The aspect ratio follows the first frame image provided, **`aspect_ratio` is not accepted**\n- Asynchronous processing mode, use the returned task ID to [query status](/en/api-manual/task-management/get-task-detail)\n- Generated video links are usually valid for 7 days. Some expire sooner, so download and save your videos promptly.",
         "operationId": "createVideoGeneration",
         "tags": [
           "Video Generation"
@@ -91,6 +91,24 @@
                       }
                     ],
                     "duration": 8,
+                    "quality": "1080p"
+                  }
+                },
+                "keyframes_only": {
+                  "summary": "Intermediate frames + last frame (no first frame)",
+                  "value": {
+                    "model": "kling-v4-image-to-video",
+                    "prompt": "@frame_1 gradually turns into @frame_2, and the shot ends on @frame_3",
+                    "keyframes": [
+                      {
+                        "image_url": "https://example.com/sketch.jpg"
+                      },
+                      {
+                        "image_url": "https://example.com/lineart.jpg"
+                      }
+                    ],
+                    "image_end": "https://example.com/final.jpg",
+                    "duration": 5,
                     "quality": "1080p"
                   }
                 }
@@ -221,7 +239,6 @@
         "type": "object",
         "required": [
           "model",
-          "image_start",
           "prompt"
         ],
         "properties": {
@@ -237,18 +254,18 @@
           "image_start": {
             "type": "string",
             "format": "uri",
-            "description": "First frame image URL for image-to-video generation (**required**)\n\n**Note:**\n- Image size: up to `10MB`\n- Supported formats: `.jpg`, `.jpeg`, `.png`\n- Image dimensions: width and height >= `300px`, aspect ratio between `1:2.5` and `2.5:1`\n- Image URL must be directly accessible by the server or trigger a direct download when accessed",
+            "description": "First frame image URL (optional). When omitted, `keyframes` must contain at least one image\n\n**Note:**\n- Image size: up to `10MB`\n- Supported formats: `.jpg`, `.jpeg`, `.png`\n- Image dimensions: width and height >= `300px`, aspect ratio between `1:2.5` and `2.5:1`\n- Image URL must be directly accessible by the server or trigger a direct download when accessed",
             "example": "https://example.com/portrait.jpg"
           },
           "image_end": {
             "type": "string",
             "format": "uri",
-            "description": "Last frame image URL\n\n**Note:**\n- `image_start` (first frame) must be provided when using last frame\n- Supported formats: `.jpg`, `.jpeg`, `.png`\n- Image size: up to `10MB`\n- Image URL must be directly accessible by the server or trigger a direct download when accessed",
+            "description": "Last frame image URL\n\n**Note:**\n- Cannot be used alone; also provide `image_start` or at least one intermediate frame in `keyframes`\n- Supported formats: `.jpg`, `.jpeg`, `.png`\n- Image size: up to `10MB`\n- Image URL must be directly accessible by the server or trigger a direct download when accessed",
             "example": "https://example.com/night.jpg"
           },
           "keyframes": {
             "type": "array",
-            "description": "Intermediate frame images, evenly spaced in order between the first and last frames\n\n**Note:**\n- Count: `1` to `8` images\n- The first frame, intermediate frames, and last frame combined must not exceed `10` images or `duration` + 1 (for example, up to `4` images for `3` seconds or `6` images for `5` seconds)\n- The last frame is optional. If omitted, the model generates the ending frame\n- Image size: up to `10MB`\n- Supported formats: `.jpg`, `.jpeg`, `.png`\n- Image dimensions: width and height >= `300px`, aspect ratio between `1:2.5` and `2.5:1`\n- Image URL must be directly accessible by the server or trigger a direct download when accessed",
+            "description": "Intermediate frame images, evenly spaced in order between the first and last frames\n\n**Note:**\n- The first frame, intermediate frames, and last frame combined must not exceed `10` images\n- The last frame is optional. If omitted, the model generates the ending frame\n- If `image_start` is omitted, at least `1` intermediate frame is required\n- Image size: up to `10MB`\n- Supported formats: `.jpg`, `.jpeg`, `.png`\n- Image dimensions: width and height >= `300px`, aspect ratio between `1:2.5` and `2.5:1`\n- Image URL must be directly accessible by the server or trigger a direct download when accessed",
             "items": {
               "type": "object",
               "properties": {
@@ -264,7 +281,7 @@
               "additionalProperties": false
             },
             "minItems": 0,
-            "maxItems": 8,
+            "maxItems": 10,
             "example": [
               {
                 "image_url": "https://example.com/half-open.jpg"
@@ -276,27 +293,48 @@
           },
           "prompt": {
             "type": "string",
-            "description": "Text prompt describing the video to generate\n\n**Note:**\n- Maximum `2500` characters",
+            "description": "Text prompt describing the video to generate\n\n**Note:**\n- Maximum length: 5000 characters.\n- Reference frame images with `@frame_N`, numbered from `1` in the order `image_start` → `keyframes` → `image_end`\n- `@image_N` and `@video_N` are not accepted on this model\n- The legacy `<<<frame_1>>>` syntax is also supported.",
             "example": "The person in the image slowly turns their head and smiles",
-            "maxLength": 2500
+            "maxLength": 5000
           },
           "duration": {
-            "type": "integer",
-            "description": "Video duration in seconds. Defaults to `5` seconds\n\n**Range:**\n- Integer from `3` to `30`",
-            "minimum": 3,
-            "maximum": 30,
+            "description": "Video duration in seconds. Defaults to `5` seconds\n\n**Values:**\n- Integer: `3` to `30` seconds\n- `auto`: The model determines the length. A duration stated in the prompt is followed; otherwise the output is `10` seconds",
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 3,
+                "maximum": 30
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "auto"
+                ]
+              }
+            ],
             "default": 5,
             "example": 5
           },
           "quality": {
             "type": "string",
-            "description": "Resolution tier\n\n**Options:**\n- `720p`: Standard 720P\n- `1080p`: High quality 1080P",
+            "description": "Resolution tier\n\n**Options:**\n- `720p`: Standard 720P\n- `1080p`: High quality 1080P\n- `4k`: Ultra HD 4K",
             "enum": [
               "720p",
-              "1080p"
+              "1080p",
+              "4k"
             ],
             "default": "720p",
             "example": "720p"
+          },
+          "dynamic_range": {
+            "type": "string",
+            "description": "Dynamic range of the output video. Defaults to `sdr`\n\n**Options:**\n- `sdr`: Standard dynamic range\n- `hdr`: High dynamic range\n\n**Note:**\n- `hdr` requires `quality` set to `1080p` or `4k`; `hdr` with `720p` returns a `400` error",
+            "enum": [
+              "sdr",
+              "hdr"
+            ],
+            "default": "sdr",
+            "example": "sdr"
           },
           "callback_url": {
             "type": "string",
