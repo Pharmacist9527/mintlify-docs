@@ -23,7 +23,7 @@
     "/v1/tasks/{task_id}": {
       "get": {
         "summary": "タスクステータスの照会",
-        "description": "タスクIDによる非同期タスクのステータス、進捗、結果情報の照会\n\nEvoLink に保存された生成結果ファイルは7日間保持されます。まれに、生成結果が公式の元リンクで提供され、有効期限が7日未満になることがあります。早めにダウンロードして保存してください。",
+        "description": "タスクIDによる非同期タスクのステータス、進捗、結果情報の照会\n\n生成ファイルは通常7日間利用できますが、ダウンロードリンクの期限がそれより早く切れる場合があります。早めに保存してください。",
         "operationId": "getTaskDetail",
         "tags": [
           "タスク管理"
@@ -48,33 +48,62 @@
                 "schema": {
                   "$ref": "#/components/schemas/TaskDetailResponse"
                 },
-                "example": {
-                  "created": 1788436500,
-                  "duration": 30,
-                  "id": "task-unified-1788436500-yscib7uw",
-                  "model": "gemini-3-pro-image-preview",
-                  "object": "image.generation.task",
-                  "progress": 100,
-                  "result_data": [
-                    {
-                      "url": "http://example.com/image.jpg"
+                "examples": {
+                  "image_task": {
+                    "summary": "Image task",
+                    "value": {
+                      "created": 1788436500,
+                      "duration": 30,
+                      "id": "task-unified-1788436500-yscib7uw",
+                      "model": "gemini-3-pro-image-preview",
+                      "object": "image.generation.task",
+                      "progress": 100,
+                      "result_data": [
+                        {
+                          "url": "http://example.com/image.jpg"
+                        }
+                      ],
+                      "results": [
+                        "http://example.com/image.jpg"
+                      ],
+                      "status": "completed",
+                      "task_info": {
+                        "can_cancel": false
+                      },
+                      "type": "image",
+                      "usage": {
+                        "cost": {
+                          "credits": 10,
+                          "usd": 0.148,
+                          "cny": 1
+                        },
+                        "credits_used": 10
+                      }
                     }
-                  ],
-                  "results": [
-                    "http://example.com/image.jpg"
-                  ],
-                  "status": "completed",
-                  "task_info": {
-                    "can_cancel": false
                   },
-                  "type": "image",
-                  "usage": {
-                    "cost": {
-                      "credits": 10,
-                      "usd": 0.148,
-                      "cny": 1
-                    },
-                    "credits_used": 10
+                  "suno_completed": {
+                    "summary": "Suno completed task",
+                    "value": {
+                      "id": "task-unified-example-suno",
+                      "object": "audio.generation.task",
+                      "status": "completed",
+                      "progress": 100,
+                      "model": "suno-v5-beta",
+                      "result_data": [
+                        {
+                          "result_id": "example-track-1",
+                          "title": "Example track",
+                          "audio_url": "https://example.com/audio.mp3",
+                          "lyrics": "[Verse]\nExample lyric metadata"
+                        },
+                        {
+                          "result_id": "example-track-2",
+                          "title": "Example track",
+                          "audio_url": "https://example.com/audio-2.mp3",
+                          "lyrics": null
+                        }
+                      ]
+                    }
                   }
                 }
               }
@@ -193,7 +222,7 @@
           },
           "model": {
             "type": "string",
-            "description": "使用されたモデル",
+            "description": "使用されたモデル\n\nSuno: 要求時のモデル名（互換エイリアスを含む）をそのまま返します。",
             "example": "gemini-3-pro-image-preview"
           },
           "object": {
@@ -215,7 +244,7 @@
           },
           "status": {
             "type": "string",
-            "description": "タスクステータス。注意：上流でまだ待機中でも、照会 API は \"processing\" を返すため、クライアントは通常 processing / completed / failed のみを目にします。",
+            "description": "タスクの状態。待機中のタスクも `processing` と表示されます。",
             "enum": [
               "pending",
               "processing",
@@ -268,7 +297,7 @@
             ]
           },
           "result_data": {
-            "description": "モデル固有の完全な結果オブジェクト。画像モデルでは [{\"url\": ...}] のようなオブジェクト配列（results と同じ URL）。一部のモデルはより詳細なオブジェクトを返します（例：Suno は楽曲オブジェクト）。構造化結果のないモデルでは返されません。",
+            "description": "モデル固有の完全な結果オブジェクト。画像モデルでは [{\"url\": ...}] のようなオブジェクト配列（results と同じ URL）。一部のモデルはより詳細なオブジェクトを返します（例：Suno は楽曲オブジェクト）。構造化結果のないモデルでは返されません。\n\nSuno 音楽タスクの result_data は曲オブジェクトの配列です。各曲は、曲と一緒に返される歌詞 lyrics（string | null）を含みます。歌詞がない場合は null。要求の説明を歌詞として補完しません。歌唱との完全一致やタイムスタンプは保証されません。照会と最終コールバック本文は同じ項目を返します。過去のタスクでは歌詞フィールドが省略されることがあります。",
             "example": [
               {
                 "url": "http://example.com/image.jpg"
@@ -339,7 +368,7 @@
               },
               "svg_model": {
                 "type": "string",
-                "description": "実際に使用された SVG 作成モデル名。GPT Image 2.6 の SVG タスクで、上流サービスから作成モデルの使用量が返された場合のみ出力されます。作成モデルの使用量は、このモデルの単価で課金されます。",
+                "description": "SVG の生成に使われたモデル名。GPT Image 2.6 の SVG タスクで、このモデルの使用量がある場合に返されます。その使用量には当該モデルの単価が適用されます。",
                 "example": "gpt-6.1-terra"
               },
               "svg_input_tokens": {
@@ -416,7 +445,7 @@
               },
               "message": {
                 "type": "string",
-                "description": "エラー説明メッセージ。ミドルウェアが生成するエラー（401、429）には末尾に \" (request id: ...)\" が付きます",
+                "description": "エラーメッセージ。HTTP 401 および 429 の一部のメッセージには、末尾に \" (request id: ...)\" が付きます。",
                 "example": "Task not found"
               },
               "type": {

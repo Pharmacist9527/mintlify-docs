@@ -15,7 +15,7 @@ mj-v7-variation / mj-v7-pan / mj-v7-outpaint: prompt 为可选。缺省、空字
 | 400 | `mj_v7_source_prompt_unavailable` | 此操作无法取得源提示词，请填写有效 prompt 或选择其他已完成源任务。 |
 | 503 | `mj_v7_operation_unavailable` | 所选源任务的此操作暂不可用，请更换支持的源任务或稍后重试。 |
 | 503 | `mj_v7_source_lookup_unavailable` | 所选源任务的此操作暂不可用，请更换支持的源任务或稍后重试。 |
-| 410 | `mj_v7_inpaint_discontinued` | 受上游渠道政策调整影响，mj-v7-inpaint 已于 2026 年 10 月 21 日下线。请改用传入图片链接的 mj-v7-upload-paint，或传入源任务的 mj-v7-edit。下线前提交的任务仍可查询。 |
+| 410 | `mj_v7_inpaint_discontinued` | mj-v7-inpaint 已于 2026 年 10 月 21 日下线。请改用传入图片链接的 mj-v7-upload-paint，或传入源任务的 mj-v7-edit。下线前提交的任务仍可查询。 |
 
 
 ## 错误响应格式
@@ -64,9 +64,9 @@ mj-v7-variation / mj-v7-pan / mj-v7-outpaint: prompt 为可选。缺省、空字
 | 错误码 | 含义 | 可重试 |
 |--------|------|--------|
 | `generation_failed_no_content` | 模型未能生成内容 | 换 prompt 重试 |
-| `service_error` | 服务内部错误 | 稍后自动恢复 |
+| `service_error` | 服务错误 | 稍后自动恢复 |
 | `generation_timeout` | 任务处理超时 | 稍后重试 |
-| `resource_exhausted` | 上游资源暂时耗尽 | 稍后自动恢复 |
+| `resource_exhausted` | 可用资源暂时不足 | 稍后自动恢复 |
 | `quota_exceeded` | 请求频率/配额超限 | 降低频率后重试 |
 | `service_unavailable` | 服务暂时不可用 | 稍后自动恢复 |
 | `resource_not_found` | 任务ID无效或已过期 | 检查 ID 后重试 |
@@ -122,7 +122,7 @@ mj-v7-variation / mj-v7-pan / mj-v7-outpaint: prompt 为可选。缺省、空字
 
 - **Prompt 质量不足**：描述过于模糊或矛盾，模型无法理解意图
 - **模型能力限制**：当前 prompt 超出了模型的生成能力范围
-- **上游服务异常**：底层模型服务返回了空结果
+- 模型暂时未返回内容
 - **受保护内容检测**：提示词或参考图可能涉及水印去除或受保护内容（Logo、商标等）
 
 <Tip>
@@ -212,13 +212,13 @@ mj-v7-variation / mj-v7-pan / mj-v7-outpaint: prompt 为可选。缺省、空字
 
 <Card title="服务错误" icon="server" color="#34495e">
 
-上游服务内部出现问题。这通常是暂时性的，系统会自动切换到其他可用线路。
+服务暂时无法完成请求。
 
 </Card>
 
 **常见原因：**
 
-- 上游模型服务暂时不可用
+- 模型暂时不可用
 - 服务器过载、高流量
 - 升级维护中
 - 网络连接中断
@@ -244,7 +244,7 @@ mj-v7-variation / mj-v7-pan / mj-v7-outpaint: prompt 为可选。缺省、空字
 
 - 当前系统负载较高，排队时间过长
 - 任务复杂度过高（高分辨率、长视频等）
-- 上游服务响应缓慢
+- 生成耗时较长
 
 <Tip>
 **如何处理：**
@@ -282,14 +282,13 @@ mj-v7-variation / mj-v7-pan / mj-v7-outpaint: prompt 为可选。缺省、空字
 
 <Card title="资源耗尽" icon="battery-empty" color="#c0392b">
 
-上游服务的计算资源暂时被耗尽。通常发生在模型使用高峰期。
+高峰时段可用资源可能暂时不足。
 
 </Card>
 
 <Tip>
 **如何处理：**
-- 等待 1-5 分钟后自动恢复
-- 系统会自动在多条线路间切换，稍后重试通常即可成功
+- 等待 1–5 分钟后重试。
 </Tip>
 
 ---
@@ -329,7 +328,7 @@ mj-v7-variation / mj-v7-pan / mj-v7-outpaint: prompt 为可选。缺省、空字
 
 <Card title="服务暂时不可用" icon="plug-circle-xmark" color="#e74c3c">
 
-服务内部出现认证或连接问题。此错误已被系统自动记录，通常会快速修复。
+服务暂时不可用。
 
 </Card>
 
@@ -432,3 +431,8 @@ def poll_task_with_retry(task_id, api_key, max_retries=3):
     - `quota_exceeded` — 降低频率后重试
   </Card>
 </CardGroup>
+
+
+## 限流与重试
+
+限额可能因账户、接口和模型而异。同一账户的多个 API Key 可能共享限额。QPS 按秒计算，RPM 按分钟计算。请留意对应接口的 HTTP 429 响应。requests-limit 响应头可能表示分钟额度，不能直接当作 QPS。缓存 /v1/models，合并初始化时的重复获取；按余额新鲜度需求短时缓存 /v1/credits。收到 HTTP 429 时遵循 Retry-After，采用带随机退避和次数上限的重试，避免多实例同时重试。申请核查限额时提供请求时间、路径和请求 ID。生成接口与任务查询接口分别核对。
