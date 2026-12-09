@@ -1,0 +1,475 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "EvoLink AI Music Timestamped Lyrics Beta",
+    "description": "완료된 EvoLink AI Music 곡의 단어별 시작·종료 시간을 가져와 플레이어 가사 하이라이트와 가사 영상에 사용할 수 있습니다",
+    "license": {
+      "name": "MIT"
+    },
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://api.evolink.ai",
+      "description": "프로덕션 환경"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/v1/audios/generations": {
+      "post": {
+        "summary": "EvoLink AI Music Timestamped Lyrics Beta",
+        "description": "- 완료된 EvoLink AI Music 곡의 단어별 시작·종료 시간을 가져옵니다. 플레이어 가사 하이라이트와 가사 영상에 사용할 수 있습니다\n- `source_task_id` + `result_id`로 곡을 지정합니다. 현재 계정에서 완료된 [EvoLink AI Music API — 음악 생성](/ko/api-manual/audio-series/evolink-ai-music/evolink-ai-music-generation) 작업의 곡이어야 하며, 커스텀 모드와 심플 모드로 생성한 곡 모두 지원합니다\n- 인스트루멘털(`instrumental: true`)은 가사가 없으므로 지원하지 않습니다\n- EvoLink 워크플로로 생성된 곡은 지원되지 않습니다\n- 단어는 곡의 오디오에 맞춰 정렬되며, 가사와 대조하지 않습니다. **`aligned=true`는 해당 단어가 실제로 불렸다는 뜻이 아닙니다**. 긴 곡에서 가사를 모두 부르지 않은 경우에도 모든 단어에 시간이 반환될 수 있으며, 부르지 않은 부분의 시간은 신뢰할 수 없습니다. 정렬하지 못한 단어는 `aligned=false`로 반환됩니다\n- 현재 이 곡의 타임스탬프를 가져올 수 없으면 503(`source_channel_unavailable`)이 반환됩니다. 잠시 후 다시 시도하고, 계속 발생하면 고객 지원에 문의해 주세요\n- 곡은 생성 후 7일 이내에 사용할 수 있습니다\n- 비동기 처리 모드, 반환된 작업 ID로 [상태 조회](/ko/api-manual/task-management/get-task-detail). 결과는 `result_data`에 있습니다\n\n기존 모델 ID도 동일한 동작으로 계속 사용할 수 있습니다.\n\n**과금 규칙:**\n- 횟수 과금: 작업을 하나 생성할 때마다 한 번 과금되며, 같은 곡을 여러 번 제출하면 매번 과금됩니다\n- 작업이 실패하면(단어가 하나도 반환되지 않았거나 가사 텍스트가 비어 있는 경우 포함) 이번 요청 비용이 환불됩니다. 완료된 결과는 정렬된 단어가 하나도 없어도 과금됩니다\n\n**조회 결과:**\n\n작업이 완료되면(`status`가 `completed`) `result_data`의 구조는 다음과 같습니다:\n\n```json\n{\n  \"source_task_id\": \"task-unified-1774169216-ocqaqde7\",\n  \"result_id\": \"4fcc4507-a7ae-4441-ad8a-465c2f61d5bb\",\n  \"words\": [\n    {\"text\": \"[Verse]\\nCity \", \"start\": 12.48, \"end\": 12.91, \"aligned\": true},\n    {\"text\": \"lights \", \"start\": 12.91, \"end\": 13.36, \"aligned\": true},\n    {\"text\": \"fade \", \"start\": null, \"end\": null, \"aligned\": false}\n  ],\n  \"alignment_error_rate\": 0.04\n}\n```\n\n- `words[].text`: 가사 조각으로, 반환된 순서대로 나열되며 엄격한 시간 순서는 보장되지 않습니다. 구조 태그(예: `[Verse]`)와 줄바꿈이 그대로 유지되므로 하나의 단어가 아닐 수 있습니다\n- `words[].start` / `words[].end`: 곡 시작부터의 초\n- `words[].aligned`: `true`는 정렬된 단어로, 시간이 검사되었습니다(`start` ≥ 0, `end` ≥ `start`, 길이 0 허용, `end`는 곡 길이를 최대 1초까지만 초과). `start`가 오름차순이라고 보장하지 않으며, 코러스 등의 단어는 앞 단어보다 먼저 시작하거나 다른 단어와 겹칠 수 있습니다. `false`는 정렬을 확인하지 못한 단어이거나 시간이 위 검사를 통과하지 못한 단어로, 시간이 그대로 반환되며 `null`일 수 있으므로 정확한 시간으로 사용하면 안 됩니다\n- `alignment_error_rate`: 이 곡의 정렬 오차율로, 값이 낮을수록 정확하며 제공할 수 없으면 `null`입니다. 참고용이며 고정 임계값은 없습니다. 가사를 모두 부른 곡은 보통 낮게 나오고, 눈에 띄게 높으면 일부 가사를 부르지 않았을 수 있어 해당 시간의 신뢰도가 낮습니다\n- 작업이 실패하면 `status`는 `failed`, `error.code`는 `timestamped_lyrics_error`입니다",
+        "operationId": "createEvolinkAiMusicTimestampedLyrics",
+        "tags": [
+          "Audio Generation"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvolinkAiMusicTimestampedLyricsRequest"
+              },
+              "examples": {
+                "basic": {
+                  "summary": "기본 요청 (필수 매개변수)",
+                  "value": {
+                    "model": "evolink-ai-music-timestamped-lyrics",
+                    "model_params": {
+                      "source_task_id": "task-unified-1774169216-ocqaqde7",
+                      "result_id": "4fcc4507-a7ae-4441-ad8a-465c2f61d5bb"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "가사 타임스탬프 작업 제출 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AudioGenerationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 매개변수가 잘못되었거나 소스 작업이 요구 사항을 충족하지 않습니다",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "missing_params": {
+                    "summary": "필수 매개변수 누락",
+                    "value": {
+                      "error": {
+                        "code": "invalid_parameter",
+                        "message": "model_params.source_task_id is required",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "unsupported_param": {
+                    "summary": "지원하지 않는 필드 포함",
+                    "value": {
+                      "error": {
+                        "code": "invalid_parameter",
+                        "message": "model_params.lyrics is not supported for evolink-ai-music-timestamped-lyrics (only source_task_id and result_id)",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "source_failed": {
+                    "summary": "소스 작업이 실패했거나 취소됨",
+                    "value": {
+                      "error": {
+                        "code": "invalid_source_task",
+                        "message": "Source task is not completed (current status: failed)",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "not_music_generation": {
+                    "summary": "소스 작업이 음악 생성 작업이 아님",
+                    "value": {
+                      "error": {
+                        "code": "invalid_source_task",
+                        "message": "Source task is not an EvoLink AI Music generation task",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "result_not_found": {
+                    "summary": "result_id가 소스 작업에 속하지 않음",
+                    "value": {
+                      "error": {
+                        "code": "invalid_source_task",
+                        "message": "result_id not found in source task results",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "instrumental": {
+                    "summary": "소스 곡이 인스트루멘털임",
+                    "value": {
+                      "error": {
+                        "code": "invalid_source_task",
+                        "message": "Instrumental songs have no lyric timestamps",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "인증되지 않았거나 토큰이 유효하지 않거나 만료되었습니다",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Invalid or expired token",
+                    "type": "authentication_error"
+                  }
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "할당량이 부족합니다. 충전이 필요합니다",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "insufficient_quota",
+                    "message": "Insufficient quota. Please top up your account.",
+                    "type": "insufficient_quota"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "이 API Key로는 이 모델을 사용할 수 없습니다",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "key_model_not_allowed": {
+                    "summary": "API Key의 모델 허용 목록에 이 모델이 없음",
+                    "value": {
+                      "error": {
+                        "code": "KEY_MODEL_NOT_ALLOWED",
+                        "message": "API key \"my-key\" does not allow model \"evolink-ai-music-timestamped-lyrics\". Allowed models: evolink-ai-music-v6-beta. Update its model access in Dashboard → API Keys or use another key.",
+                        "type": "permission_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "소스 작업이 없거나 현재 계정에 속하지 않습니다",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "source_task_not_found": {
+                    "summary": "소스 작업을 찾을 수 없음",
+                    "value": {
+                      "error": {
+                        "code": "source_task_not_found",
+                        "message": "Source task not found",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "소스 작업이 아직 완료되지 않았습니다",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "source_task_not_ready": {
+                    "summary": "소스 작업이 아직 생성 중임",
+                    "value": {
+                      "error": {
+                        "code": "source_task_not_ready",
+                        "message": "Source task is not completed yet; retry after it completes",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "요청 한도를 초과했습니다",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "rate_limit_exceeded",
+                    "message": "Too many requests, please try again later",
+                    "type": "rate_limit_error"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "internal_error",
+                    "message": "Internal server error",
+                    "type": "api_error"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "이 곡의 가사 타임스탬프를 일시적으로 가져올 수 없습니다. 잠시 후 다시 시도하세요.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "source_channel_unavailable": {
+                    "summary": "이 곡의 가사 타임스탬프를 일시적으로 가져올 수 없음",
+                    "value": {
+                      "error": {
+                        "code": "source_channel_unavailable",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "source_task_metadata_unavailable": {
+                    "summary": "소스 작업 정보를 일시적으로 읽을 수 없음",
+                    "value": {
+                      "error": {
+                        "code": "source_task_metadata_unavailable",
+                        "message": "Source task is temporarily unavailable",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "EvolinkAiMusicTimestampedLyricsRequest": {
+        "type": "object",
+        "required": [
+          "model",
+          "model_params"
+        ],
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "권장 모델 ID — `evolink-ai-music-timestamped-lyrics`",
+            "enum": [
+              "evolink-ai-music-timestamped-lyrics",
+              "suno-timestamped-lyrics"
+            ],
+            "example": "evolink-ai-music-timestamped-lyrics"
+          },
+          "model_params": {
+            "type": "object",
+            "description": "가사 타임스탬프 매개변수. `source_task_id`와 `result_id` 두 필드만 받으며, 다른 필드를 전달하면 400이 반환됩니다",
+            "required": [
+              "source_task_id",
+              "result_id"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "source_task_id": {
+                "type": "string",
+                "description": "완료된 EvoLink AI Music 음악 생성 작업의 Task ID\n\n**획득 방법:** 음악 생성 요청에서 반환된 `id` 필드\n\n**요구 사항:**\n1. 작업이 현재 요청 사용자에게 속해야 합니다\n2. 작업 상태가 `completed`여야 합니다\n3. 작업이 EvoLink AI Music 음악 생성 작업이어야 합니다(커스텀 모드, 심플 모드 모두 가능). EvoLink AI Music Persona 및 EvoLink AI Music Timestamped Lyrics 작업은 사용할 수 없습니다\n4. 인스트루멘털(`instrumental: true`)이 아니어야 합니다\n5. 작업이 최근 7일 이내에 완료되어야 합니다",
+                "example": "task-unified-1774169216-ocqaqde7"
+              },
+              "result_id": {
+                "type": "string",
+                "description": "소스 작업 결과에서 지정된 곡의 고유 식별자\n\n**획득 방법:** [작업 상세 조회](/ko/api-manual/task-management/get-task-detail) API를 통해 소스 작업 `result_data`의 곡 목록에서 대상 곡의 `result_id`를 찾습니다\n\n한 번의 음악 생성에서 여러 곡이 반환되므로, 곡마다 따로 제출하세요",
+                "example": "4fcc4507-a7ae-4441-ad8a-465c2f61d5bb"
+              }
+            }
+          }
+        }
+      },
+      "AudioGenerationResponse": {
+        "type": "object",
+        "properties": {
+          "created": {
+            "type": "integer",
+            "description": "작업 생성 타임스탬프",
+            "example": 1774170584
+          },
+          "id": {
+            "type": "string",
+            "description": "작업 ID, 작업 상태 및 결과를 조회하는 데 사용됩니다",
+            "example": "task-unified-1774170584-su75smg7"
+          },
+          "model": {
+            "type": "string",
+            "description": "기존 모델 ID를 포함하여 요청에 입력한 모델 ID를 그대로 반환합니다.",
+            "example": "evolink-ai-music-timestamped-lyrics"
+          },
+          "object": {
+            "type": "string",
+            "enum": [
+              "audio.generation.task"
+            ],
+            "description": "작업 유형"
+          },
+          "progress": {
+            "type": "integer",
+            "description": "작업 진행률 (0-100)",
+            "minimum": 0,
+            "maximum": 100,
+            "example": 0
+          },
+          "status": {
+            "type": "string",
+            "description": "작업 상태",
+            "enum": [
+              "pending",
+              "processing",
+              "completed",
+              "failed"
+            ],
+            "example": "processing"
+          },
+          "task_info": {
+            "$ref": "#/components/schemas/AudioTaskInfo",
+            "description": "작업 상세 정보"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "audio"
+            ],
+            "description": "작업 출력 유형",
+            "example": "audio"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/Usage",
+            "description": "사용량 및 과금 정보"
+          }
+        }
+      },
+      "AudioTaskInfo": {
+        "type": "object",
+        "properties": {
+          "can_cancel": {
+            "type": "boolean",
+            "description": "작업 취소 가능 여부",
+            "example": false
+          },
+          "estimated_time": {
+            "type": "integer",
+            "description": "예상 완료 시간 (초)",
+            "example": 60
+          }
+        }
+      },
+      "Usage": {
+        "type": "object",
+        "description": "사용량 및 과금 정보",
+        "properties": {
+          "billing_rule": {
+            "type": "string",
+            "description": "과금 규칙",
+            "enum": [
+              "per_call",
+              "per_token",
+              "per_second"
+            ],
+            "example": "per_call"
+          },
+          "credits_reserved": {
+            "type": "number",
+            "description": "예상 소비 크레딧",
+            "minimum": 0,
+            "example": 0.34
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "오류 코드 식별자"
+              },
+              "message": {
+                "type": "string",
+                "description": "오류 설명"
+              },
+              "type": {
+                "type": "string",
+                "description": "오류 유형"
+              }
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "##모든 API는 Bearer Token 인증이 필요합니다##\n\n**API Key 받기:**\n\n[API Key 관리 페이지](https://evolink.ai/dashboard/keys)를 방문하여 API Key를 받으세요\n\n**요청 헤더에 추가:**\n```\nAuthorization: Bearer YOUR_API_KEY\n```"
+      }
+    }
+  }
+}
