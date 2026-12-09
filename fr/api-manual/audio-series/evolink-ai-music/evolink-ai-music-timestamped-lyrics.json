@@ -1,0 +1,475 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "EvoLink AI Music Timestamped Lyrics Beta",
+    "description": "Obtenir les heures de d\u00e9but et de fin de chaque mot d'une chanson EvoLink AI Music termin\u00e9e, pour le surlignage des paroles dans un lecteur ou les vid\u00e9os de paroles",
+    "license": {
+      "name": "MIT"
+    },
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://api.evolink.ai",
+      "description": "Environnement de production"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/v1/audios/generations": {
+      "post": {
+        "summary": "EvoLink AI Music Timestamped Lyrics Beta",
+        "description": "- Obtenir les heures de d\u00e9but et de fin de chaque mot d'une chanson EvoLink AI Music termin\u00e9e, pour le surlignage des paroles dans un lecteur ou les vid\u00e9os de paroles\n- La chanson est d\u00e9sign\u00e9e par `source_task_id` + `result_id` : elle doit provenir d'une t\u00e2che de [EvoLink AI Music API \u2014 G\u00e9n\u00e9ration musicale](/fr/api-manual/audio-series/evolink-ai-music/evolink-ai-music-generation) termin\u00e9e du compte actuel. Les chansons g\u00e9n\u00e9r\u00e9es en mode personnalis\u00e9 et en mode simple sont toutes deux prises en charge\n- Les morceaux instrumentaux (`instrumental: true`) n'ont pas de paroles et ne sont pas pris en charge\n- Les chansons cr\u00e9\u00e9es automatiquement par un workflow EvoLink (comme les outils publicitaires e-commerce du site EvoLink ou les workflows MCP et CLI) ne sont pas prises en charge ; les chansons que vous g\u00e9n\u00e9rez vous-m\u00eame avec l\u2019API de g\u00e9n\u00e9ration musicale ne sont pas concern\u00e9es\n- Les mots sont align\u00e9s sur l'audio de la chanson, sans comparaison avec les paroles. **`aligned=true` ne confirme pas que le mot a r\u00e9ellement \u00e9t\u00e9 chant\u00e9** : si une chanson longue ne chante pas toutes ses paroles, des temps peuvent tout de m\u00eame \u00eatre renvoy\u00e9s pour chaque mot, et les temps de la partie non chant\u00e9e ne sont pas fiables. Les mots qui n'ont pas pu \u00eatre align\u00e9s sont renvoy\u00e9s avec `aligned=false`\n- Si les horodatages ne sont pas disponibles pour cette chanson pour le moment, une erreur 503 (`source_channel_unavailable`) est renvoy\u00e9e ; r\u00e9essayez plus tard. Si l'erreur persiste, contactez le support\n- Les chansons peuvent \u00eatre utilis\u00e9es pendant 7 jours apr\u00e8s leur g\u00e9n\u00e9ration\n- Mode de traitement asynchrone, utilisez l'ID de t\u00e2che retourn\u00e9 pour [consulter le statut](/fr/api-manual/task-management/get-task-detail) ; le r\u00e9sultat se trouve dans `result_data`\n\nLes identifiants de mod\u00e8le d\u2019origine restent utilisables avec le m\u00eame comportement.\n\n**R\u00e8gles de facturation :**\n- Facturation \u00e0 la requ\u00eate : chaque t\u00e2che cr\u00e9\u00e9e est factur\u00e9e une fois ; soumettre plusieurs fois la m\u00eame chanson est factur\u00e9 \u00e0 chaque fois\n- Si la t\u00e2che \u00e9choue (y compris lorsqu'aucun mot ni aucun texte de paroles ne peut \u00eatre renvoy\u00e9), le montant de cette requ\u00eate est rembours\u00e9. Un r\u00e9sultat termin\u00e9 est factur\u00e9 m\u00eame si aucun de ses mots n'est align\u00e9\n\n**R\u00e9sultat de la requ\u00eate :**\n\nUne fois la t\u00e2che termin\u00e9e (`status` vaut `completed`), `result_data` a la structure suivante :\n\n```json\n{\n  \"source_task_id\": \"task-unified-1774169216-ocqaqde7\",\n  \"result_id\": \"4fcc4507-a7ae-4441-ad8a-465c2f61d5bb\",\n  \"words\": [\n    {\"text\": \"[Verse]\\nCity \", \"start\": 12.48, \"end\": 12.91, \"aligned\": true},\n    {\"text\": \"lights \", \"start\": 12.91, \"end\": 13.36, \"aligned\": true},\n    {\"text\": \"fade \", \"start\": null, \"end\": null, \"aligned\": false}\n  ],\n  \"alignment_error_rate\": 0.04\n}\n```\n\n- `words[].text` : un segment de paroles, dans l'ordre renvoy\u00e9 (ordre chronologique strict non garanti) ; les marqueurs de structure (comme `[Verse]`) et les retours \u00e0 la ligne sont conserv\u00e9s tels quels, un segment n'est donc pas forc\u00e9ment un seul mot\n- `words[].start` / `words[].end` : secondes depuis le d\u00e9but de la chanson\n- `words[].aligned` : `true` signifie que le mot est align\u00e9 et que ses temps ont \u00e9t\u00e9 v\u00e9rifi\u00e9s (`start` \u2265 0, `end` \u2265 `start`, mots de dur\u00e9e nulle admis, `end` au plus 1 seconde apr\u00e8s la fin de la chanson) ; `start` n'est pas forc\u00e9ment croissant : des mots comme les ch\u0153urs peuvent commencer avant le mot pr\u00e9c\u00e9dent ou chevaucher d'autres mots. `false` signifie que l'alignement du mot n'a pas pu \u00eatre confirm\u00e9, ou que ses temps n'ont pas pass\u00e9 les v\u00e9rifications ci-dessus ; ses temps sont renvoy\u00e9s tels quels, peuvent valoir `null` et ne doivent pas \u00eatre consid\u00e9r\u00e9s comme exacts\n- `alignment_error_rate` : taux d'erreur d'alignement de cette chanson ; plus il est bas, mieux c'est, et il vaut `null` s'il n'est pas disponible. \u00c0 titre indicatif uniquement, sans seuil fixe : une chanson qui chante toutes ses paroles obtient g\u00e9n\u00e9ralement une valeur basse ; une valeur nettement plus \u00e9lev\u00e9e sugg\u00e8re qu'une partie des paroles n'a peut-\u00eatre pas \u00e9t\u00e9 chant\u00e9e et que les temps correspondants sont moins fiables\n- Si la t\u00e2che \u00e9choue, `status` vaut `failed` et `error.code` vaut `timestamped_lyrics_error`",
+        "operationId": "createEvolinkAiMusicTimestampedLyrics",
+        "tags": [
+          "Audio Generation"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvolinkAiMusicTimestampedLyricsRequest"
+              },
+              "examples": {
+                "basic": {
+                  "summary": "Requ\u00eate de base (param\u00e8tres obligatoires)",
+                  "value": {
+                    "model": "evolink-ai-music-timestamped-lyrics",
+                    "model_params": {
+                      "source_task_id": "task-unified-1774169216-ocqaqde7",
+                      "result_id": "4fcc4507-a7ae-4441-ad8a-465c2f61d5bb"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "T\u00e2che d'horodatage des paroles soumise avec succ\u00e8s",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AudioGenerationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Param\u00e8tres de requ\u00eate invalides, ou la t\u00e2che source ne remplit pas les conditions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "missing_params": {
+                    "summary": "Param\u00e8tres obligatoires manquants",
+                    "value": {
+                      "error": {
+                        "code": "invalid_parameter",
+                        "message": "model_params.source_task_id is required",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "unsupported_param": {
+                    "summary": "Champ non pris en charge",
+                    "value": {
+                      "error": {
+                        "code": "invalid_parameter",
+                        "message": "model_params.lyrics is not supported for evolink-ai-music-timestamped-lyrics (only source_task_id and result_id)",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "source_failed": {
+                    "summary": "T\u00e2che source \u00e9chou\u00e9e ou annul\u00e9e",
+                    "value": {
+                      "error": {
+                        "code": "invalid_source_task",
+                        "message": "Source task is not completed (current status: failed)",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "not_music_generation": {
+                    "summary": "La t\u00e2che source n\u2019est pas une t\u00e2che de g\u00e9n\u00e9ration musicale",
+                    "value": {
+                      "error": {
+                        "code": "invalid_source_task",
+                        "message": "Source task is not an EvoLink AI Music generation task",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "result_not_found": {
+                    "summary": "result_id n'appartient pas \u00e0 la t\u00e2che source",
+                    "value": {
+                      "error": {
+                        "code": "invalid_source_task",
+                        "message": "result_id not found in source task results",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "instrumental": {
+                    "summary": "La chanson source est instrumentale",
+                    "value": {
+                      "error": {
+                        "code": "invalid_source_task",
+                        "message": "Instrumental songs have no lyric timestamps",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Non authentifi\u00e9, jeton invalide ou expir\u00e9",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Invalid or expired token",
+                    "type": "authentication_error"
+                  }
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Quota insuffisant, recharge requise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "insufficient_quota",
+                    "message": "Insufficient quota. Please top up your account.",
+                    "type": "insufficient_quota"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Ce mod\u00e8le n'est pas autoris\u00e9 pour cette cl\u00e9 API ou ce compte",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "key_model_not_allowed": {
+                    "summary": "Le mod\u00e8le ne figure pas dans la liste des mod\u00e8les autoris\u00e9s de la cl\u00e9 API",
+                    "value": {
+                      "error": {
+                        "code": "KEY_MODEL_NOT_ALLOWED",
+                        "message": "API key \"my-key\" does not allow model \"evolink-ai-music-timestamped-lyrics\". Allowed models: evolink-ai-music-v6-beta. Update its model access in Dashboard \u2192 API Keys or use another key.",
+                        "type": "permission_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "T\u00e2che source inexistante ou n'appartenant pas au compte actuel",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "source_task_not_found": {
+                    "summary": "T\u00e2che source introuvable",
+                    "value": {
+                      "error": {
+                        "code": "source_task_not_found",
+                        "message": "Source task not found",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La t\u00e2che source n'est pas encore termin\u00e9e",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "source_task_not_ready": {
+                    "summary": "T\u00e2che source encore en cours de g\u00e9n\u00e9ration",
+                    "value": {
+                      "error": {
+                        "code": "source_task_not_ready",
+                        "message": "Source task is not completed yet; retry after it completes",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de d\u00e9bit d\u00e9pass\u00e9e",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "rate_limit_exceeded",
+                    "message": "Too many requests, please try again later",
+                    "type": "rate_limit_error"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne du serveur",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "internal_error",
+                    "message": "Internal server error",
+                    "type": "api_error"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "L\u2019horodatage des paroles est temporairement indisponible pour cette chanson. R\u00e9essayez plus tard.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "source_channel_unavailable": {
+                    "summary": "Horodatage des paroles temporairement indisponible pour cette chanson",
+                    "value": {
+                      "error": {
+                        "code": "source_channel_unavailable",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "source_task_metadata_unavailable": {
+                    "summary": "Informations de la t\u00e2che source temporairement inaccessibles",
+                    "value": {
+                      "error": {
+                        "code": "source_task_metadata_unavailable",
+                        "message": "Source task is temporarily unavailable",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "EvolinkAiMusicTimestampedLyricsRequest": {
+        "type": "object",
+        "required": [
+          "model",
+          "model_params"
+        ],
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "Identifiant de mod\u00e8le : `evolink-ai-music-timestamped-lyrics` (l\u2019identifiant d\u2019origine reste utilisable ; voir les valeurs ci-dessous)",
+            "enum": [
+              "evolink-ai-music-timestamped-lyrics",
+              "suno-timestamped-lyrics"
+            ],
+            "example": "evolink-ai-music-timestamped-lyrics"
+          },
+          "model_params": {
+            "type": "object",
+            "description": "Param\u00e8tres d'horodatage des paroles. Seuls `source_task_id` et `result_id` sont accept\u00e9s ; tout autre champ renvoie 400",
+            "required": [
+              "source_task_id",
+              "result_id"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "source_task_id": {
+                "type": "string",
+                "description": "Task ID d'une t\u00e2che de g\u00e9n\u00e9ration musicale EvoLink AI Music termin\u00e9e\n\n**Comment l'obtenir :** Le champ `id` retourn\u00e9 par la requ\u00eate de g\u00e9n\u00e9ration musicale\n\n**Exigences :**\n1. La t\u00e2che doit appartenir \u00e0 l'utilisateur de la requ\u00eate actuelle\n2. Le statut de la t\u00e2che doit \u00eatre `completed`\n3. La t\u00e2che doit \u00eatre une g\u00e9n\u00e9ration musicale EvoLink AI Music (mode personnalis\u00e9 ou mode simple) ; les t\u00e2ches EvoLink AI Music Persona et EvoLink AI Music Timestamped Lyrics ne sont pas accept\u00e9es\n4. Ne peut pas \u00eatre un morceau instrumental (`instrumental: true`)\n5. La t\u00e2che doit avoir \u00e9t\u00e9 termin\u00e9e au cours des 7 derniers jours",
+                "example": "task-unified-1774169216-ocqaqde7"
+              },
+              "result_id": {
+                "type": "string",
+                "description": "Identifiant unique de la chanson sp\u00e9cifique dans les r\u00e9sultats de la t\u00e2che source\n\n**Comment l'obtenir :** Via l'API [Consulter les d\u00e9tails de la t\u00e2che](/fr/api-manual/task-management/get-task-detail), trouvez le `result_id` de la chanson cible dans la liste des chansons de `result_data` de la t\u00e2che source\n\nUne g\u00e9n\u00e9ration musicale renvoie plusieurs chansons ; soumettez chaque chanson s\u00e9par\u00e9ment",
+                "example": "4fcc4507-a7ae-4441-ad8a-465c2f61d5bb"
+              }
+            }
+          }
+        }
+      },
+      "AudioGenerationResponse": {
+        "type": "object",
+        "properties": {
+          "created": {
+            "type": "integer",
+            "description": "Horodatage de cr\u00e9ation de la t\u00e2che",
+            "example": 1774170584
+          },
+          "id": {
+            "type": "string",
+            "description": "ID de t\u00e2che, utilis\u00e9 pour interroger le statut et les r\u00e9sultats de la t\u00e2che",
+            "example": "task-unified-1774170584-su75smg7"
+          },
+          "model": {
+            "type": "string",
+            "description": "Renvoie l\u2019identifiant de mod\u00e8le tel qu\u2019il a \u00e9t\u00e9 envoy\u00e9 dans la requ\u00eate, y compris un identifiant d\u2019origine.",
+            "example": "evolink-ai-music-timestamped-lyrics"
+          },
+          "object": {
+            "type": "string",
+            "enum": [
+              "audio.generation.task"
+            ],
+            "description": "Type de t\u00e2che"
+          },
+          "progress": {
+            "type": "integer",
+            "description": "Pourcentage de progression de la t\u00e2che (0-100)",
+            "minimum": 0,
+            "maximum": 100,
+            "example": 0
+          },
+          "status": {
+            "type": "string",
+            "description": "Statut de la t\u00e2che",
+            "enum": [
+              "pending",
+              "processing",
+              "completed",
+              "failed"
+            ],
+            "example": "processing"
+          },
+          "task_info": {
+            "$ref": "#/components/schemas/AudioTaskInfo",
+            "description": "D\u00e9tails de la t\u00e2che audio"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "audio"
+            ],
+            "description": "Type de sortie de la t\u00e2che",
+            "example": "audio"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/Usage",
+            "description": "Informations d'utilisation et de facturation"
+          }
+        }
+      },
+      "AudioTaskInfo": {
+        "type": "object",
+        "properties": {
+          "can_cancel": {
+            "type": "boolean",
+            "description": "Si la t\u00e2che peut \u00eatre annul\u00e9e",
+            "example": false
+          },
+          "estimated_time": {
+            "type": "integer",
+            "description": "Temps estim\u00e9 d'ach\u00e8vement (secondes)",
+            "example": 60
+          }
+        }
+      },
+      "Usage": {
+        "type": "object",
+        "description": "Informations d'utilisation et de facturation",
+        "properties": {
+          "billing_rule": {
+            "type": "string",
+            "description": "R\u00e8gle de facturation",
+            "enum": [
+              "per_call",
+              "per_token",
+              "per_second"
+            ],
+            "example": "per_call"
+          },
+          "credits_reserved": {
+            "type": "number",
+            "description": "Cr\u00e9dits estim\u00e9s consomm\u00e9s",
+            "minimum": 0,
+            "example": 0.34
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Identifiant du code d'erreur"
+              },
+              "message": {
+                "type": "string",
+                "description": "Description de l'erreur"
+              },
+              "type": {
+                "type": "string",
+                "description": "Type d'erreur"
+              }
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "##Toutes les API n\u00e9cessitent une authentification Bearer Token##\n\n**Obtenir une cl\u00e9 API :**\n\nVisitez la [Page de gestion des cl\u00e9s API](https://evolink.ai/dashboard/keys) pour obtenir votre cl\u00e9 API\n\n**Ajouter \u00e0 l'en-t\u00eate de requ\u00eate :**\n```\nAuthorization: Bearer YOUR_API_KEY\n```"
+      }
+    }
+  }
+}
