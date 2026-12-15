@@ -1,0 +1,475 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Kling-4.5-Preview Draft-to-Video API",
+    "description": "Convertit un brouillon Kling-4.5-Preview 480p terminé en vidéo finale 1080p au contenu identique",
+    "license": {
+      "name": "MIT"
+    },
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://api.evolink.ai",
+      "description": "Production"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/v1/videos/generations": {
+      "post": {
+        "summary": "Kling-4.5-Preview Draft-to-Video",
+        "description": "- Convertit un brouillon Kling-4.5-Preview terminé (une tâche `kling-v4.5-preview-text-to-video` ou `kling-v4.5-preview-image-to-video` créée avec `quality: \"480p\"`) en vidéo finale 1080p au contenu identique\n- Seuls quatre champs sont acceptés : `model`, `source_task_id`, `quality` et `callback_url`. Le prompt, les images, la durée et le rapport d’aspect sont repris du brouillon ; inutile de les fournir à nouveau\n- Envoyez la demande de conversion avant le `draft_expires_at` du brouillon. Le délai de conversion est de 7 jours après l’envoi du brouillon ; l’échéance réelle est le `draft_expires_at` renvoyé lors de la consultation de la tâche\n- Le système vérifie la validité lors de l’acceptation de la demande et avant son envoi pour génération. Une expiration dans la file d’attente fait échouer la conversion et entraîne le remboursement des frais de cette conversion. Prévoyez une marge pour l’attente\n- Un même brouillon peut être converti plusieurs fois avant son expiration ; chaque conversion est facturée séparément\n- Le traitement est asynchrone. Utilisez l’ID de tâche renvoyé pour [consulter la tâche](/fr/api-manual/task-management/get-task-detail) ; la réponse inclut `source_task_id`\n- Les liens vidéo restent généralement valides pendant 7 jours. Certains expirent plus tôt. Téléchargez et enregistrez vos vidéos rapidement.\n\n**Règles de facturation :**\n- La conversion est facturée séparément du brouillon, au tarif 1080p\n- La durée facturée est celle du brouillon\n- En cas d’échec de la conversion, les frais de cette conversion sont remboursés ; ceux du brouillon ne le sont pas",
+        "operationId": "createKling45PreviewDraftToVideo",
+        "tags": [
+          "Generation video"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VideoGenerationRequest"
+              },
+              "examples": {
+                "basic": {
+                  "summary": "Conversion en vidéo finale 1080p",
+                  "value": {
+                    "model": "kling-v4.5-preview-draft-to-video",
+                    "source_task_id": "task-unified-1774857405-abc123"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tâche de conversion en vidéo finale créée avec succès",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoGenerationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Paramètres de requête invalides ou tâche source ne correspondant pas à un brouillon convertible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "invalid_parameter": {
+                    "summary": "Champ non autorisé fourni",
+                    "value": {
+                      "error": {
+                        "code": "invalid_parameter",
+                        "message": "prompt is not allowed for kling-v4.5-preview-draft-to-video: the final video reuses the draft's prompt, images, duration and aspect ratio; only source_task_id, quality and callback_url are accepted",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "invalid_source_task": {
+                    "summary": "La tâche source n’est pas un brouillon",
+                    "value": {
+                      "error": {
+                        "code": "invalid_source_task",
+                        "message": "source_task_id must reference a completed Kling 4.5 Preview text-to-video or image-to-video task with quality 480p",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Non authentifie, token invalide ou expire",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Invalid or expired token",
+                    "type": "authentication_error"
+                  }
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "Quota insuffisant, rechargement necessaire",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "insufficient_quota",
+                    "message": "Insufficient quota. Please top up your account.",
+                    "type": "insufficient_quota"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acces non autorise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "model_access_denied",
+                    "message": "Token does not have access to model kling-v4.5-preview-draft-to-video",
+                    "type": "invalid_request_error"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Tâche source inexistante ou appartenant à un autre compte",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "source_task_not_found": {
+                    "summary": "Tâche source introuvable",
+                    "value": {
+                      "error": {
+                        "code": "source_task_not_found",
+                        "message": "Source task not found",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Brouillon non terminé ou informations nécessaires à la conversion manquantes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "source_task_not_ready": {
+                    "summary": "Brouillon non terminé",
+                    "value": {
+                      "error": {
+                        "code": "source_task_not_ready",
+                        "message": "The draft task has not completed yet; query it until status is completed",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "source_task_metadata_unavailable": {
+                    "summary": "Informations nécessaires à la conversion manquantes",
+                    "value": {
+                      "error": {
+                        "code": "source_task_metadata_unavailable",
+                        "message": "The draft task is missing the metadata required for conversion",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Brouillon expiré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "draft_task_expired": {
+                    "summary": "Échéance draft_expires_at dépassée",
+                    "value": {
+                      "error": {
+                        "code": "draft_task_expired",
+                        "message": "The draft expired at 2026-09-23T17:19:36Z and can no longer be converted",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de frequence de requetes depassee",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "rate_limit_exceeded",
+                    "message": "Too many requests, please try again later",
+                    "type": "rate_limit_error"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erreur interne du serveur",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "internal_error",
+                    "message": "Internal server error",
+                    "type": "api_error"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service source ou informations de la tâche source temporairement indisponibles",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "source_channel_unavailable": {
+                    "summary": "Service source indisponible",
+                    "value": {
+                      "error": {
+                        "code": "source_channel_unavailable",
+                        "message": "The service that generated this draft is currently unavailable; please retry later",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "source_task_metadata_unavailable": {
+                    "summary": "Informations de la tâche source temporairement inaccessibles",
+                    "value": {
+                      "error": {
+                        "code": "source_task_metadata_unavailable",
+                        "message": "Source task is temporarily unavailable",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "VideoGenerationRequest": {
+        "type": "object",
+        "required": [
+          "model",
+          "source_task_id"
+        ],
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "Nom du modele de generation video",
+            "enum": [
+              "kling-v4.5-preview-draft-to-video"
+            ],
+            "default": "kling-v4.5-preview-draft-to-video",
+            "example": "kling-v4.5-preview-draft-to-video"
+          },
+          "source_task_id": {
+            "type": "string",
+            "description": "ID d’une tâche de brouillon Kling-4.5-Preview terminée\n\n**Comment l’obtenir :** le champ `id` renvoyé lors de la création d’une tâche `kling-v4.5-preview-text-to-video` ou `kling-v4.5-preview-image-to-video` avec `quality: \"480p\"`\n\n**Conditions :**\n1. La tâche doit appartenir au compte courant\n2. Elle doit utiliser `kling-v4.5-preview-text-to-video` ou `kling-v4.5-preview-image-to-video` avec `quality: \"480p\"`\n3. Son statut doit être `completed`\n4. L’heure actuelle doit précéder le `draft_expires_at` renvoyé par la consultation de cette tâche",
+            "example": "task-unified-1774857405-abc123"
+          },
+          "quality": {
+            "type": "string",
+            "description": "Résolution de la vidéo finale. Seule la valeur `1080p` est prise en charge",
+            "enum": [
+              "1080p"
+            ],
+            "default": "1080p",
+            "example": "1080p"
+          },
+          "callback_url": {
+            "type": "string",
+            "description": "URL de rappel HTTPS apres l'achevement de la tache\n\n**Declenchement du rappel :**\n- Déclenché lorsque la tâche est terminée (completed) ou a échoué (failed)\n- Envoye apres la confirmation de la facturation\n\n**Restrictions de securite :**\n- Seul le protocole HTTPS est pris en charge\n- Les rappels vers les adresses IP privees sont interdits (127.0.0.1, 10.x.x.x, 172.16-31.x.x, 192.168.x.x, etc.)\n- La longueur de l'URL ne doit pas depasser `2048` caracteres\n\n**Mecanisme de rappel :**\n- Delai d'expiration : `10` secondes\n- Jusqu'a `3` tentatives apres un echec (respectivement `1`/`2`/`4` secondes apres l'echec)\n- Le format du corps de reponse du rappel est identique a celui de l'interface de consultation de tache\n- Un code de statut 2xx est considere comme un succes, les autres codes declenchent une nouvelle tentative",
+            "format": "uri",
+            "example": "https://your-domain.com/webhooks/video-task-completed"
+          }
+        },
+        "additionalProperties": false
+      },
+      "VideoGenerationResponse": {
+        "type": "object",
+        "properties": {
+          "created": {
+            "type": "integer",
+            "description": "Horodatage de creation de la tache",
+            "example": 1761313744
+          },
+          "id": {
+            "type": "string",
+            "description": "ID de la tache",
+            "example": "task-unified-1774857405-abc123"
+          },
+          "model": {
+            "type": "string",
+            "description": "Nom du modele effectivement utilise",
+            "example": "kling-v4.5-preview-draft-to-video"
+          },
+          "object": {
+            "type": "string",
+            "enum": [
+              "video.generation.task"
+            ],
+            "description": "Type specifique de la tache"
+          },
+          "progress": {
+            "type": "integer",
+            "description": "Pourcentage de progression de la tache (0-100)",
+            "minimum": 0,
+            "maximum": 100,
+            "example": 0
+          },
+          "status": {
+            "type": "string",
+            "description": "Statut de la tache",
+            "enum": [
+              "pending",
+              "processing",
+              "completed",
+              "failed"
+            ],
+            "example": "pending"
+          },
+          "task_info": {
+            "$ref": "#/components/schemas/VideoTaskInfo",
+            "description": "Informations detaillees de la tache video"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "image",
+              "audio",
+              "video"
+            ],
+            "description": "Type de sortie de la tache",
+            "example": "video"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/VideoUsage",
+            "description": "Informations d'utilisation et de facturation"
+          }
+        }
+      },
+      "VideoTaskInfo": {
+        "type": "object",
+        "properties": {
+          "can_cancel": {
+            "type": "boolean",
+            "description": "Si la tâche peut être annulée",
+            "example": true
+          },
+          "estimated_time": {
+            "type": "integer",
+            "description": "Temps d'achèvement estimé (secondes)",
+            "minimum": 0,
+            "example": 300
+          },
+          "video_duration": {
+            "type": "integer",
+            "description": "Durée de la vidéo (secondes)",
+            "example": 5
+          }
+        }
+      },
+      "VideoUsage": {
+        "type": "object",
+        "description": "Informations d'utilisation et de facturation",
+        "properties": {
+          "billing_rule": {
+            "type": "string",
+            "description": "Regle de facturation",
+            "enum": [
+              "per_call",
+              "per_token",
+              "per_second"
+            ],
+            "example": "per_second"
+          },
+          "credits_reserved": {
+            "type": "number",
+            "description": "Nombre de credits estimes consommes",
+            "minimum": 0,
+            "example": 50
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Identifiant du code d'erreur"
+              },
+              "message": {
+                "type": "string",
+                "description": "Description de l'erreur"
+              },
+              "type": {
+                "type": "string",
+                "description": "Type d'erreur"
+              }
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "## Toutes les interfaces necessitent une authentification par Bearer Token ##\n\n**Obtenir une cle API :**\n\nVisitez la [Page de gestion des cles API](https://evolink.ai/dashboard/keys) pour obtenir votre cle API\n\n**Ajoutez dans l'en-tete de la requete :**\n```\nAuthorization: Bearer YOUR_API_KEY\n```"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Generation video",
+      "description": "Interfaces de generation video par IA"
+    }
+  ]
+}

@@ -1,0 +1,475 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Kling-4.5-Preview Draft-to-Video API",
+    "description": "완료된 Kling-4.5-Preview 480p 초안을 동일한 내용의 1080p 최종 비디오로 변환합니다",
+    "license": {
+      "name": "MIT"
+    },
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://api.evolink.ai",
+      "description": "프로덕션 환경"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/v1/videos/generations": {
+      "post": {
+        "summary": "Kling-4.5-Preview Draft-to-Video",
+        "description": "- 완료된 Kling-4.5-Preview 초안(`quality: \"480p\"`로 생성한 `kling-v4.5-preview-text-to-video` 또는 `kling-v4.5-preview-image-to-video` 작업)을 동일한 내용의 1080p 최종 비디오로 변환합니다\n- `model`, `source_task_id`, `quality`, `callback_url`의 네 필드만 허용됩니다. 프롬프트, 이미지, 길이, 화면 비율은 모두 초안에서 이어받으므로 다시 전달할 필요가 없습니다\n- 초안의 `draft_expires_at` 이전에 변환 요청을 제출하세요. 초안은 제출 후 7일 이내에 변환할 수 있으며, 실제 기한은 작업 조회에서 반환되는 `draft_expires_at`을 기준으로 합니다\n- 시스템은 요청을 접수할 때와 생성 요청을 전송하기 전에 유효기간을 확인합니다. 대기 중에 유효기간이 만료되면 변환 작업이 실패하고 해당 변환 요금이 환불되므로, 대기 시간을 고려하여 여유 있게 제출하세요\n- 유효기간 내에는 같은 초안을 여러 번 변환할 수 있으며, 변환할 때마다 별도로 과금됩니다\n- 비동기 처리 방식으로, 반환된 작업 ID로 [조회하세요](/ko/api-manual/task-management/get-task-detail). 조회 결과에는 `source_task_id`가 포함됩니다\n- 생성된 영상의 링크는 보통 7일 동안 유효하지만 일부 링크는 더 일찍 만료될 수 있습니다. 영상을 미리 다운로드해 보관하세요.\n\n**과금 규칙:**\n- 초안과 별도로 1080p 요금으로 과금됩니다\n- 과금 대상 길이는 초안의 과금 대상 길이와 같습니다\n- 변환에 실패하면 해당 변환 요금은 환불되지만, 초안 요금은 환불되지 않습니다",
+        "operationId": "createKling45PreviewDraftToVideo",
+        "tags": [
+          "비디오 생성"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VideoGenerationRequest"
+              },
+              "examples": {
+                "basic": {
+                  "summary": "1080p 최종 비디오로 변환",
+                  "value": {
+                    "model": "kling-v4.5-preview-draft-to-video",
+                    "source_task_id": "task-unified-1774857405-abc123"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "최종 비디오 변환 작업 생성 성공",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoGenerationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 파라미터가 잘못되었거나 원본 작업이 변환 가능한 초안이 아닙니다",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "invalid_parameter": {
+                    "summary": "허용되지 않는 필드가 전달되었습니다",
+                    "value": {
+                      "error": {
+                        "code": "invalid_parameter",
+                        "message": "prompt is not allowed for kling-v4.5-preview-draft-to-video: the final video reuses the draft's prompt, images, duration and aspect ratio; only source_task_id, quality and callback_url are accepted",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "invalid_source_task": {
+                    "summary": "원본 작업이 초안이 아닙니다",
+                    "value": {
+                      "error": {
+                        "code": "invalid_source_task",
+                        "message": "source_task_id must reference a completed Kling 4.5 Preview text-to-video or image-to-video task with quality 480p",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "미인증, Token이 유효하지 않거나 만료됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Invalid or expired token",
+                    "type": "authentication_error"
+                  }
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "할당량 부족, 충전 필요",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "insufficient_quota",
+                    "message": "Insufficient quota. Please top up your account.",
+                    "type": "insufficient_quota"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "접근 권한 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "model_access_denied",
+                    "message": "Token does not have access to model kling-v4.5-preview-draft-to-video",
+                    "type": "invalid_request_error"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "원본 작업이 없거나 현재 계정에 속하지 않습니다",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "source_task_not_found": {
+                    "summary": "원본 작업을 찾을 수 없습니다",
+                    "value": {
+                      "error": {
+                        "code": "source_task_not_found",
+                        "message": "Source task not found",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "초안이 아직 완료되지 않았거나 변환에 필요한 정보가 없습니다",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "source_task_not_ready": {
+                    "summary": "초안이 아직 완료되지 않았습니다",
+                    "value": {
+                      "error": {
+                        "code": "source_task_not_ready",
+                        "message": "The draft task has not completed yet; query it until status is completed",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "source_task_metadata_unavailable": {
+                    "summary": "변환에 필요한 정보가 없습니다",
+                    "value": {
+                      "error": {
+                        "code": "source_task_metadata_unavailable",
+                        "message": "The draft task is missing the metadata required for conversion",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "초안의 유효기간이 만료되었습니다",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "draft_task_expired": {
+                    "summary": "draft_expires_at이 지났습니다",
+                    "value": {
+                      "error": {
+                        "code": "draft_task_expired",
+                        "message": "The draft expired at 2026-09-23T17:19:36Z and can no longer be converted",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "요청 빈도 초과",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "rate_limit_exceeded",
+                    "message": "Too many requests, please try again later",
+                    "type": "rate_limit_error"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "internal_error",
+                    "message": "Internal server error",
+                    "type": "api_error"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "원본 서비스 또는 작업 정보를 일시적으로 사용할 수 없습니다",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "source_channel_unavailable": {
+                    "summary": "원본 서비스를 사용할 수 없습니다",
+                    "value": {
+                      "error": {
+                        "code": "source_channel_unavailable",
+                        "message": "The service that generated this draft is currently unavailable; please retry later",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "source_task_metadata_unavailable": {
+                    "summary": "원본 작업 정보를 일시적으로 읽을 수 없습니다",
+                    "value": {
+                      "error": {
+                        "code": "source_task_metadata_unavailable",
+                        "message": "Source task is temporarily unavailable",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "VideoGenerationRequest": {
+        "type": "object",
+        "required": [
+          "model",
+          "source_task_id"
+        ],
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "비디오 생성 모델 이름",
+            "enum": [
+              "kling-v4.5-preview-draft-to-video"
+            ],
+            "default": "kling-v4.5-preview-draft-to-video",
+            "example": "kling-v4.5-preview-draft-to-video"
+          },
+          "source_task_id": {
+            "type": "string",
+            "description": "완료된 Kling-4.5-Preview 초안 작업의 Task ID\n\n**확인 방법:** `quality: \"480p\"`로 `kling-v4.5-preview-text-to-video` 또는 `kling-v4.5-preview-image-to-video` 작업을 생성할 때 반환된 `id` 필드\n\n**조건:**\n1. 작업이 현재 계정에 속해야 합니다\n2. 작업 모델이 `kling-v4.5-preview-text-to-video` 또는 `kling-v4.5-preview-image-to-video`이고 `quality`가 `480p`여야 합니다\n3. 작업 상태가 `completed`여야 합니다\n4. 현재 시각이 작업 조회 결과의 `draft_expires_at`보다 이전이어야 합니다",
+            "example": "task-unified-1774857405-abc123"
+          },
+          "quality": {
+            "type": "string",
+            "description": "최종 비디오 해상도. `1080p`만 지원합니다",
+            "enum": [
+              "1080p"
+            ],
+            "default": "1080p",
+            "example": "1080p"
+          },
+          "callback_url": {
+            "type": "string",
+            "description": "작업 완료 후 HTTPS 콜백 주소\n\n**콜백 시점:**\n- 작업 완료(completed) 또는 실패(failed) 시 트리거\n- 과금 확인 완료 후 전송\n\n**보안 제한:**\n- HTTPS 프로토콜만 지원\n- 내부 네트워크 IP 주소로의 콜백 금지(127.0.0.1, 10.x.x.x, 172.16-31.x.x, 192.168.x.x 등)\n- URL 길이는 `2048`자를 초과할 수 없습니다\n\n**콜백 메커니즘:**\n- 타임아웃: `10`초\n- 실패 시 최대 `3`회 재시도(실패 후 각각 `1`/`2`/`4`초 후 재시도)\n- 콜백 응답 본문 형식은 작업 조회 API 반환 형식과 동일\n- 2xx 상태 코드를 성공으로 간주하며, 다른 상태 코드는 재시도를 트리거합니다",
+            "format": "uri",
+            "example": "https://your-domain.com/webhooks/video-task-completed"
+          }
+        },
+        "additionalProperties": false
+      },
+      "VideoGenerationResponse": {
+        "type": "object",
+        "properties": {
+          "created": {
+            "type": "integer",
+            "description": "작업 생성 타임스탬프",
+            "example": 1761313744
+          },
+          "id": {
+            "type": "string",
+            "description": "작업 ID",
+            "example": "task-unified-1774857405-abc123"
+          },
+          "model": {
+            "type": "string",
+            "description": "실제 사용된 모델 이름",
+            "example": "kling-v4.5-preview-draft-to-video"
+          },
+          "object": {
+            "type": "string",
+            "enum": [
+              "video.generation.task"
+            ],
+            "description": "작업의 구체적 유형"
+          },
+          "progress": {
+            "type": "integer",
+            "description": "작업 진행률 (0-100)",
+            "minimum": 0,
+            "maximum": 100,
+            "example": 0
+          },
+          "status": {
+            "type": "string",
+            "description": "작업 상태",
+            "enum": [
+              "pending",
+              "processing",
+              "completed",
+              "failed"
+            ],
+            "example": "pending"
+          },
+          "task_info": {
+            "$ref": "#/components/schemas/VideoTaskInfo",
+            "description": "비디오 작업 상세 정보"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "image",
+              "audio",
+              "video"
+            ],
+            "description": "작업의 출력 유형",
+            "example": "video"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/VideoUsage",
+            "description": "사용량 및 과금 정보"
+          }
+        }
+      },
+      "VideoTaskInfo": {
+        "type": "object",
+        "properties": {
+          "can_cancel": {
+            "type": "boolean",
+            "description": "작업 취소 가능 여부",
+            "example": true
+          },
+          "estimated_time": {
+            "type": "integer",
+            "description": "예상 완료 시간 (초)",
+            "minimum": 0,
+            "example": 300
+          },
+          "video_duration": {
+            "type": "integer",
+            "description": "비디오 길이 (초)",
+            "example": 5
+          }
+        }
+      },
+      "VideoUsage": {
+        "type": "object",
+        "description": "사용량 및 과금 정보",
+        "properties": {
+          "billing_rule": {
+            "type": "string",
+            "description": "과금 규칙",
+            "enum": [
+              "per_call",
+              "per_token",
+              "per_second"
+            ],
+            "example": "per_second"
+          },
+          "credits_reserved": {
+            "type": "number",
+            "description": "예상 소비 크레딧 수",
+            "minimum": 0,
+            "example": 50
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "오류 코드 식별자"
+              },
+              "message": {
+                "type": "string",
+                "description": "오류 설명 정보"
+              },
+              "type": {
+                "type": "string",
+                "description": "오류 유형"
+              }
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "##모든 API는 Bearer Token 인증이 필요합니다##\n\n**API Key 얻기:**\n\n[API Key 관리 페이지](https://evolink.ai/dashboard/keys)에서 API Key를 받으세요\n\n**요청 헤더에 다음을 추가하세요:**\n```\nAuthorization: Bearer YOUR_API_KEY\n```"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "비디오 생성",
+      "description": "AI 비디오 생성 관련 API"
+    }
+  ]
+}
