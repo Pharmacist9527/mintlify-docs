@@ -27,7 +27,7 @@
     "/v1/responses": {
       "post": {
         "summary": "Seed Responses",
-        "description": "- Call Seed and Coze 2.2 Turbo using the Responses API format.\n- Keep context on the server and continue conversations with `previous_response_id` without resending the history.\n- Mix text, images, video and PDF files. Only `doubao-seed-2-1-lite`, `doubao-seed-2-2-turbo` and `coze-2-2-turbo` also support audio.\n- Reasoning is on by default. You can disable it or adjust its depth.\n- All models support function calls. Seed 2.1, `doubao-seed-2-2-turbo`, `coze-2-2-turbo` and `doubao-seed-evolving` also support web search.\n- Automatic caching is enabled by default. Use `caching` for explicit caching and `context_management` to manage context.\n- Return structured JSON with JSON Object or JSON Schema.\n- **Seed 2.0 legacy model names**: `doubao-seed-2.0-pro` / `doubao-seed-2.0-lite` are now routed to `doubao-seed-2-1-lite` and `doubao-seed-2.0-code` to `doubao-seed-evolving`; parameter behavior follows the new model. Use the new model names for new integrations. `doubao-seed-2.0-mini` is not affected\n- [Quickstart](/en/api-manual/language-series/doubao-seed-2.0/doubao-seed-2.0-responses-quickstart)",
+        "description": "- Call Seed and Coze 2.2 Turbo using the Responses API format.\n- Keep context on the server and continue conversations with `previous_response_id` without resending the history.\n- Mix text, images, video and PDF files. Only `doubao-seed-2-1-lite`, `doubao-seed-2-2-turbo` and `coze-2-2-turbo` also support audio.\n- Reasoning is on by default. You can disable it or adjust its depth.\n- All models support function calls. Seed 2.1, `doubao-seed-2-2-turbo`, `coze-2-2-turbo` and `doubao-seed-evolving` also support web search. All models support MCP and image processing; both are billed by tokens only.\n- Automatic caching is enabled by default. Use `caching` for explicit caching and `context_management` to manage context.\n- Return structured JSON with JSON Object or JSON Schema.\n- **Seed 2.0 legacy model names**: `doubao-seed-2.0-pro` / `doubao-seed-2.0-lite` are now routed to `doubao-seed-2-1-lite` and `doubao-seed-2.0-code` to `doubao-seed-evolving`; parameter behavior follows the new model. Use the new model names for new integrations. `doubao-seed-2.0-mini` is not affected\n- [Quickstart](/en/api-manual/language-series/doubao-seed-2.0/doubao-seed-2.0-responses-quickstart)",
         "operationId": "createResponseSeed",
         "tags": [
           "Responses API"
@@ -589,7 +589,7 @@
           },
           "tools": {
             "type": "array",
-            "description": "All models on this page accept custom `function` tools. Only Seed 2.1, `doubao-seed-2-2-turbo`, `coze-2-2-turbo` and `doubao-seed-evolving` support `web_search`. `doubao-seed-2.0-mini` returns 400 if web search is declared. Other built-ins such as `doubao_app` and `knowledge_search` also return 400. Each search performed is billed separately from tokens at the source-specific model rate.",
+            "description": "All models on this page accept custom `function` tools. Only Seed 2.1, `doubao-seed-2-2-turbo`, `coze-2-2-turbo` and `doubao-seed-evolving` support `web_search`. `doubao-seed-2.0-mini` returns 400 if web search is declared. All models on this page support `mcp`, which calls a remote MCP server over Streamable HTTP; the tools run in the upstream cloud and results come back as `mcp_list_tools` and `mcp_call` output items. All models on this page support `image_process` (zoom, rotate, points and boxes); it cannot be combined with web search (`web_search`) or explicit caching (`caching`), or forced with `tool_choice`. `doubao_app` and `knowledge_search` return 400. Each search performed is billed separately from tokens at the source-specific model rate. MCP and image processing carry no tool fee and are billed by tokens only (tool results count toward later input tokens).",
             "items": {
               "$ref": "#/components/schemas/Tool"
             }
@@ -865,7 +865,7 @@
       },
       "Tool": {
         "type": "object",
-        "description": "Tool definition. Select a function or web search with `type`.",
+        "description": "Tool definition. Select a function, web search, MCP or image processing with `type`.",
         "required": [
           "type"
         ],
@@ -874,9 +874,11 @@
             "type": "string",
             "enum": [
               "function",
-              "web_search"
+              "web_search",
+              "mcp",
+              "image_process"
             ],
-            "description": "`function`: custom function. `web_search`: web search, available only on Seed 2.1, `doubao-seed-2-2-turbo`, `coze-2-2-turbo` and `doubao-seed-evolving`."
+            "description": "`function`: custom function. `web_search`: web search, available only on Seed 2.1, `doubao-seed-2-2-turbo`, `coze-2-2-turbo` and `doubao-seed-evolving`. `mcp`: call a remote MCP server (all models on this page). `image_process`: image processing (all models on this page)."
           },
           "name": {
             "type": "string",
@@ -941,6 +943,100 @@
               "city": {
                 "type": "string",
                 "description": "City"
+              }
+            }
+          },
+          "server_label": {
+            "type": "string",
+            "description": "Name of the MCP server, used to tell servers apart in the output (required when `type` is `mcp`)."
+          },
+          "server_url": {
+            "type": "string",
+            "description": "MCP server URL; only Streamable HTTP is supported (required when `type` is `mcp`)."
+          },
+          "require_approval": {
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "always",
+                  "never"
+                ]
+              },
+              {
+                "type": "object"
+              }
+            ],
+            "default": "always",
+            "description": "Whether a call needs approval first (when `type` is `mcp`).\n\n- `never`: call directly (recommended)\n- `always`: each call first returns an `mcp_approval_request`; approve it with an `mcp_approval_response` in the next request\n\nAn object can set this per tool name."
+          },
+          "allowed_tools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "MCP tool names the model may call (when `type` is `mcp`; omit to allow every tool on the server)."
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Headers sent to the MCP server, such as `Authorization` (when `type` is `mcp`)."
+          },
+          "point": {
+            "type": "object",
+            "description": "Draw points and lines (when `type` is `image_process`).",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "enabled",
+                  "disabled"
+                ],
+                "description": "`enabled` or `disabled`"
+              }
+            }
+          },
+          "grounding": {
+            "type": "object",
+            "description": "Box and locate target regions (when `type` is `image_process`).",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "enabled",
+                  "disabled"
+                ],
+                "description": "`enabled` or `disabled`"
+              }
+            }
+          },
+          "zoom": {
+            "type": "object",
+            "description": "Zoom into part of the image (when `type` is `image_process`).",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "enabled",
+                  "disabled"
+                ],
+                "description": "`enabled` or `disabled`"
+              }
+            }
+          },
+          "rotate": {
+            "type": "object",
+            "description": "Rotate the image (when `type` is `image_process`).",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "enabled",
+                  "disabled"
+                ],
+                "description": "`enabled` or `disabled`"
               }
             }
           }
