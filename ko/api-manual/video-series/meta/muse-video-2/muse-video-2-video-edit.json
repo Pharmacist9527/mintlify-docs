@@ -1,0 +1,451 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Muse Video 2 Video Edit API",
+    "description": "Muse Video 2 비디오 편집 API로, 입력 비디오 1~5개를 수정합니다",
+    "license": {
+      "name": "MIT"
+    },
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "https://api.evolink.ai",
+      "description": "프로덕션 환경"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/v1/videos/generations": {
+      "post": {
+        "summary": "Muse Video 2 Video Edit 비디오 편집",
+        "description": "- 입력 비디오 1~5개를 수정합니다. 요소 교체·추가·삭제, 색상 변경, 스타일 변경 등이 가능하며 참조 이미지(0~20장), 참조 오디오(0~5개)를 추가할 수 있습니다\n- 프롬프트에 편집 내용을 명시하고 `@Video1`, `@Image1`, `@Audio1`로 소재를 지칭합니다. 예: `Edit @Video1: change the car to matte black`\n- 입력 비디오는 각각 최소 `4`초, 전체 합계 `30`초 이하여야 합니다\n- 출력 길이는 `duration`(`4`~`30`초, 기본값 `5`초)으로 정해지며 입력 비디오를 따르지 않습니다\n- 화면 비율 기본값은 `adaptive`이며 첫 번째 입력 비디오를 따릅니다. 직접 지정할 수도 있습니다\n- 출력: 720p, 24fps, 동기화된 사운드가 포함된 MP4\n- **과금:** 초 단위 과금, 과금 초 수 = `duration` + 각 입력 비디오 초 수의 합. 입력 비디오는 개별적으로 정수 초로 환산합니다: 소수점 이하가 `0.1`초 이하이면 버리고, 그보다 크면 다음 1초로 올립니다(예: 5.06초는 5초, 5.2초는 6초). 참조 이미지와 참조 오디오는 과금되지 않습니다\n- 소재는 제출 시 검사되며, 요구 사항을 충족하지 않으면 즉시 400 파라미터 오류가 반환되고 과금되지 않습니다\n- 비동기 처리 모드로, 반환된 작업 ID를 사용하여 [조회하세요](/ko/api-manual/task-management/get-task-detail)\n- 생성된 비디오 링크는 7일 동안 유효하며, 가능한 빨리 저장하세요\n- 드물게 비디오 링크의 유효 기간이 7일보다 짧을 수 있습니다. 필요한 결과는 즉시 다운로드해 보관하세요.",
+        "operationId": "createMuseVideo2VideoEdit",
+        "tags": [
+          "비디오 생성"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VideoGenerationRequest"
+              },
+              "examples": {
+                "single": {
+                  "summary": "단일 비디오 편집",
+                  "value": {
+                    "model": "muse-video-2-video-edit",
+                    "prompt": "Edit @Video1: change the car to matte black and turn the daytime sky into a sunset. Keep the camera movement unchanged.",
+                    "video_urls": [
+                      "https://example.com/original.mp4"
+                    ],
+                    "duration": 5,
+                    "quality": "720p",
+                    "aspect_ratio": "adaptive"
+                  }
+                },
+                "multi": {
+                  "summary": "여러 비디오 + 참조 이미지",
+                  "value": {
+                    "model": "muse-video-2-video-edit",
+                    "prompt": "Edit @Video1: place the apple from @Video2 on the table in the center of the frame, and hang the poster from @Image1 on the wall behind it.",
+                    "video_urls": [
+                      "https://example.com/kitchen.mp4",
+                      "https://example.com/apple.mp4"
+                    ],
+                    "image_urls": [
+                      "https://example.com/poster.jpg"
+                    ],
+                    "duration": 8
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "비디오 생성 작업이 성공적으로 생성되었습니다",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VideoGenerationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "요청 파라미터 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "videos_over_30s": {
+                    "summary": "입력 비디오 합계가 30초 초과",
+                    "value": {
+                      "error": {
+                        "code": "invalid_parameter",
+                        "message": "input videos are 34.50 seconds long in total; video_urls must add up to at most 30 seconds",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  },
+                  "video_too_short": {
+                    "summary": "4초 미만의 입력 비디오 포함",
+                    "value": {
+                      "error": {
+                        "code": "invalid_parameter",
+                        "message": "video_urls[1] is 2.50 seconds long; each input video must be at least 4 seconds",
+                        "type": "invalid_request_error"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "미인증, Token이 유효하지 않거나 만료됨",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "unauthorized",
+                    "message": "Invalid or expired token",
+                    "type": "authentication_error"
+                  }
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "할당량 부족, 충전 필요",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "insufficient_quota",
+                    "message": "Insufficient quota. Please top up your account.",
+                    "type": "insufficient_quota"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "접근 권한 없음",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "model_access_denied",
+                    "message": "Token does not have access to model: muse-video-2-video-edit",
+                    "type": "invalid_request_error"
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "요청 빈도 초과",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "rate_limit_exceeded",
+                    "message": "Too many requests, please try again later",
+                    "type": "rate_limit_error"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "서버 내부 오류",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "example": {
+                  "error": {
+                    "code": "internal_error",
+                    "message": "Internal server error",
+                    "type": "api_error"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "VideoGenerationRequest": {
+        "type": "object",
+        "required": [
+          "model",
+          "prompt",
+          "video_urls"
+        ],
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "비디오 생성 모델 이름",
+            "enum": [
+              "muse-video-2-video-edit"
+            ],
+            "default": "muse-video-2-video-edit",
+            "example": "muse-video-2-video-edit"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "생성할 비디오를 설명하는 텍스트 프롬프트입니다. 최대 길이: 32,000자(비워 둘 수 없음). 또한 60,000바이트(UTF-8)를 넘을 수 없습니다(중국어 약 20,000자)\n\n**설명:**\n- 어떻게 편집할지 명시하세요. 예: `Edit @Video1: change the car to matte black`\n- `@Video1`, `@Image1`, `@Audio1`로 소재를 지칭합니다. 번호는 각 URL 배열의 순서와 같으며 1부터 시작합니다. `image_urls`의 첫 번째 항목은 `@Image1`, `video_urls`의 첫 번째 항목은 `@Video1`, `audio_urls`의 첫 번째 항목은 `@Audio1`입니다\n- 인물이 대사를 말하게 하려면 대사를 따옴표로 묶고 화자를 명시하세요. 예: `The man says, \"Let's go.\"`\n- 별도의 `negative_prompt` 파라미터는 없습니다. 원하지 않는 내용은 프롬프트에 직접 적으세요",
+            "minLength": 1,
+            "maxLength": 32000,
+            "example": "Edit @Video1: change the car to matte black and turn the daytime sky into a sunset. Keep the camera movement unchanged."
+          },
+          "video_urls": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            },
+            "description": "입력 비디오 URL 배열, **필수; 1~5개**\n\n**설명:**\n- 모든 입력 비디오가 편집 소재이며, 프롬프트에서 순서대로 `@Video1`, `@Video2` …로 지칭합니다. 예: `@Video2`의 물체를 `@Video1`에 넣기\n- `aspect_ratio`가 `adaptive`이면 출력 비율은 첫 번째 비디오를 따릅니다\n\n**비디오 요구 사항:**\n- 지원 형식: `.mp4`, `.mov`\n- 각 비디오는 최소 `4`초, 모든 입력 비디오 합계는 `30`초 이하\n- 길이나 화면 크기를 읽을 수 없는 비디오는 거부됩니다\n- 프레임 레이트와 해상도 제한은 없으며, 출력은 항상 720p, 24fps입니다\n- 공개적으로 접근 가능한 http(s) URL만 지원합니다\n\n**과금:** 입력 비디오 초 수도 과금되며, 비디오마다 따로 정수 초로 환산한 뒤 합산합니다: 소수점 이하가 `0.1`초 이하이면 버리고, 그보다 크면 다음 1초로 올립니다(예: 5.06초는 5초, 5.2초는 6초)",
+            "minItems": 1,
+            "maxItems": 5,
+            "example": [
+              "https://example.com/original.mp4"
+            ]
+          },
+          "image_urls": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            },
+            "description": "참조 이미지 URL 배열, **생략 가능; 최대 20장**\n\n**설명:**\n- 선택적인 보조 참조 소재로, 비디오에 넣을 물체·캐릭터·스타일 등에 사용합니다. 프롬프트에서 순서대로 `@Image1`, `@Image2` …로 지칭합니다\n- 참조 이미지는 과금되지 않습니다\n\n**이미지 요구 사항:**\n- 지원 형식: `.jpg`, `.jpeg`, `.png`, `.webp`\n- 공개적으로 접근 가능한 http(s) URL만 지원합니다",
+            "maxItems": 20,
+            "example": [
+              "https://example.com/ref1.jpg",
+              "https://example.com/ref2.jpg"
+            ]
+          },
+          "audio_urls": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            },
+            "description": "참조 오디오 URL 배열, **생략 가능; 최대 5개**\n\n**설명:**\n- 배경음악, 효과음, 대사 또는 목소리 참조로 사용할 수 있으며, 프롬프트에서 순서대로 `@Audio1`, `@Audio2` …로 지칭합니다\n- 각 오디오는 앞 `30`초만 사용됩니다\n- 참조 오디오는 과금되지 않습니다\n\n**오디오 요구 사항:**\n- 지원 형식: `.mp3`, `.wav`\n- 공개적으로 접근 가능한 http(s) URL만 지원합니다",
+            "maxItems": 5,
+            "example": [
+              "https://example.com/music.mp3"
+            ]
+          },
+          "duration": {
+            "type": "integer",
+            "description": "출력 비디오 길이(초), 기본값은 `5`초\n\n**설명:**\n- `4`~`30`초 사이의 임의의 정수값을 지원합니다\n- 출력 길이는 이 값으로 정해지며 입력 비디오를 따르지 않습니다\n- 자동 길이는 지원하지 않습니다\n- 과금 초 수 = 이 값 + 각 입력 비디오 초 수의 합",
+            "default": 5,
+            "minimum": 4,
+            "maximum": 30,
+            "example": 5
+          },
+          "quality": {
+            "type": "string",
+            "description": "비디오 해상도, `720p`만 지원하며 기본값은 `720p`\n\n**설명:**\n- 24fps MP4로 출력됩니다. 화면 비율별 출력 크기는 `aspect_ratio`를 참고하세요\n- 다른 값을 전달하면 400 파라미터 오류가 반환됩니다",
+            "enum": [
+              "720p"
+            ],
+            "default": "720p",
+            "example": "720p"
+          },
+          "aspect_ratio": {
+            "type": "string",
+            "description": "비디오 화면 비율, 기본값은 `adaptive`\n\n**선택 가능한 값:**\n- `adaptive`: 표의 6가지 비율 중 첫 번째 입력 비디오와 가장 가까운 비율을 자동으로 선택합니다. 비디오가 이 6가지 비율이 아니면 가장자리가 약간 잘리거나 채워집니다\n- `16:9`(가로), `9:16`(세로), `1:1`(정사각형), `4:3`, `3:4`, `21:9`(울트라 와이드): 지정한 비율이 입력 비디오와 크게 다르면 화면이 선택한 비율에 맞게 잘리거나 채워집니다\n\n**화면 비율별 출력 크기:**\n\n| 화면 비율 | 출력 크기 |\n|:------:|:------:|\n| 16:9 | 1280×720 |\n| 9:16 | 720×1280 |\n| 1:1 | 720×720 |\n| 4:3 | 960×720 |\n| 3:4 | 720×960 |\n| 21:9 | 1680×720 |",
+            "enum": [
+              "adaptive",
+              "16:9",
+              "9:16",
+              "1:1",
+              "4:3",
+              "3:4",
+              "21:9"
+            ],
+            "default": "adaptive",
+            "example": "adaptive"
+          },
+          "callback_url": {
+            "type": "string",
+            "description": "작업 완료 후 HTTPS 콜백 주소\n\n**콜백 시점:**\n- 작업 완료(completed) 또는 실패(failed) 시 트리거\n- 과금 확인 완료 후 전송\n\n**보안 제한:**\n- HTTPS 프로토콜만 지원\n- 내부 네트워크 IP 주소로의 콜백 금지(127.0.0.1, 10.x.x.x, 172.16-31.x.x, 192.168.x.x 등)\n- URL 길이는 `2048`자를 초과할 수 없습니다\n\n**콜백 메커니즘:**\n- 타임아웃: `10`초\n- 실패 시 최대 `3`회 재시도(실패 후 각각 `1`/`2`/`4`초 후 재시도)\n- 콜백 응답 본문 형식은 작업 조회 API 반환 형식과 동일\n- 2xx 상태 코드를 성공으로 간주하며, 다른 상태 코드는 재시도를 트리거합니다",
+            "format": "uri",
+            "example": "https://your-domain.com/webhooks/video-task-completed"
+          }
+        }
+      },
+      "VideoGenerationResponse": {
+        "type": "object",
+        "properties": {
+          "created": {
+            "type": "integer",
+            "description": "작업 생성 타임스탬프",
+            "example": 1761313744
+          },
+          "id": {
+            "type": "string",
+            "description": "작업 ID",
+            "example": "task-unified-1774857405-abc123"
+          },
+          "model": {
+            "type": "string",
+            "description": "실제 사용된 모델 이름",
+            "example": "muse-video-2-video-edit"
+          },
+          "object": {
+            "type": "string",
+            "enum": [
+              "video.generation.task"
+            ],
+            "description": "작업의 구체적 유형"
+          },
+          "progress": {
+            "type": "integer",
+            "description": "작업 진행률 (0-100)",
+            "minimum": 0,
+            "maximum": 100,
+            "example": 0
+          },
+          "status": {
+            "type": "string",
+            "description": "작업 상태",
+            "enum": [
+              "pending",
+              "processing",
+              "completed",
+              "failed"
+            ],
+            "example": "pending"
+          },
+          "task_info": {
+            "$ref": "#/components/schemas/VideoTaskInfo",
+            "description": "비디오 작업 상세 정보"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "image",
+              "audio",
+              "video"
+            ],
+            "description": "작업의 출력 유형",
+            "example": "video"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/VideoUsage",
+            "description": "사용량 및 과금 정보"
+          }
+        }
+      },
+      "VideoTaskInfo": {
+        "type": "object",
+        "properties": {
+          "can_cancel": {
+            "type": "boolean",
+            "description": "작업 취소 가능 여부입니다. Muse Video 2는 사용자의 작업 취소를 지원하지 않으므로 항상 `false`를 반환합니다.",
+            "example": false
+          },
+          "estimated_time": {
+            "type": "integer",
+            "description": "예상 완료 시간(초)",
+            "minimum": 0,
+            "example": 165
+          },
+          "video_duration": {
+            "type": "integer",
+            "description": "비디오 길이(초)",
+            "example": 8
+          }
+        }
+      },
+      "VideoUsage": {
+        "type": "object",
+        "description": "사용량 및 과금 정보",
+        "properties": {
+          "billing_rule": {
+            "type": "string",
+            "description": "과금 규칙",
+            "enum": [
+              "per_call",
+              "per_token",
+              "per_second"
+            ],
+            "example": "per_second"
+          },
+          "credits_reserved": {
+            "type": "number",
+            "description": "예상 소비 크레딧 수",
+            "minimum": 0,
+            "example": 50
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "오류 코드 식별자"
+              },
+              "message": {
+                "type": "string",
+                "description": "오류 설명 정보"
+              },
+              "type": {
+                "type": "string",
+                "description": "오류 유형"
+              }
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "##모든 API는 Bearer Token 인증이 필요합니다##\n\n**API Key 얻기:**\n\n[API Key 관리 페이지](https://evolink.ai/dashboard/keys)에서 API Key를 받으세요\n\n**요청 헤더에 다음을 추가하세요:**\n```\nAuthorization: Bearer YOUR_API_KEY\n```"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "비디오 생성",
+      "description": "AI 비디오 생성 관련 API"
+    }
+  ]
+}
