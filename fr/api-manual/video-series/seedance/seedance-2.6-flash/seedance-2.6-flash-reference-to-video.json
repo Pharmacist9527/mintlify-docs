@@ -240,7 +240,7 @@
           },
           "prompt": {
             "type": "string",
-            "description": "Prompt textuel décrivant la vidéo souhaitée. Prend en charge le chinois et l'anglais, il est recommandé de ne pas dépasser 500 caractères en chinois. Longueur maximale du prompt : 10000 tokens\n\n**Détails :**\n- Pour faire référence aux ressources d'entrée dans le prompt, utilisez de préférence des balises explicites comme `@image1`, `@video1` et `@audio1`, plutôt que de vous fier uniquement à des références en langage naturel telles que « image 1 », « vidéo 1 » ou « audio 1 »\n- La numérotation des balises suit l'ordre du tableau d'URL correspondant et commence à 1 : le premier élément de `image_urls` est `@image1`, le premier de `video_urls` est `@video1` et le premier de `audio_urls` est `@audio1`\n- La numérotation en langage naturel peut encore être comprise, mais les balises explicites associent plus clairement chaque ressource à son usage\n\n**Éviter que la tâche soit classée comme édition / extension :**\n- Le type de tâche est déduit de l'intention du prompt : des formulations comme \"éditer la vidéo\", \"ajouter\", \"supprimer / enlever\", \"modifier / remplacer\" sont interprétées comme une édition vidéo ; des formulations comme \"prolonger vers l'avant / vers l'arrière\" ou \"continuer\" sont interprétées comme une extension vidéo\n- Une fois classée ainsi, la requête est acceptée sans erreur, mais la tâche peut ensuite passer en `failed`. Le quota prélevé est remboursé, mais le temps d'attente est perdu\n- Si vous avez réellement besoin d'éditer ou de prolonger, utilisez directement `seedance-2.6-flash-video-edit` ou `seedance-2.6-flash-video-extend` : les paramètres sont validés à l'envoi, une valeur invalide renvoie donc une erreur synchrone immédiate\n- Pour une génération par référence pure, reformulez les mots comme \"remplacer\" ou \"enlever\" de manière descriptive, par exemple \"la scène fait apparaître ...\" ou \"rendu dans le style de @image1\"",
+            "description": "Prompt textuel décrivant la vidéo souhaitée. Prend en charge le chinois et l'anglais, il est recommandé de ne pas dépasser 500 caractères en chinois. Longueur maximale du prompt : 10000 tokens\n\n**Détails :**\n- Pour faire référence aux ressources d'entrée dans le prompt, utilisez de préférence des balises explicites comme `@image1`, `@video1` et `@audio1`, plutôt que de vous fier uniquement à des références en langage naturel telles que « image 1 », « vidéo 1 » ou « audio 1 »\n- La numérotation des balises suit l'ordre du tableau d'URL correspondant et commence à 1 : le premier élément de `image_urls` est `@image1`, le premier de `video_urls` est `@video1` et le premier de `audio_urls` est `@audio1`\n- La numérotation en langage naturel peut encore être comprise, mais les balises explicites associent plus clairement chaque ressource à son usage\n\n**Éviter que la tâche soit classée comme édition / extension :**\n- Le type de tâche est déduit de l'intention du prompt : des formulations comme \"éditer la vidéo\", \"ajouter\", \"supprimer / enlever\", \"modifier / remplacer\" sont interprétées comme une édition vidéo ; des formulations comme \"prolonger vers l'avant / vers l'arrière\" ou \"continuer\" sont interprétées comme une extension vidéo\n- Une fois classée ainsi, `aspect_ratio` doit valoir `adaptive` et, pour l'édition vidéo, `duration` doit valoir `-1` ; sinon la requête est acceptée sans erreur et la tâche passe ensuite en `failed` (code d'erreur `InvalidParameter.TaskTypeConstraint`). Le quota prélevé est remboursé, mais le temps d'attente est perdu\n- Si vous avez réellement besoin d'éditer ou de prolonger, utilisez directement `seedance-2.6-flash-video-edit` ou `seedance-2.6-flash-video-extend` : les paramètres sont validés à l'envoi, une valeur invalide renvoie donc une erreur synchrone immédiate\n- Pour une génération par référence pure, reformulez les mots comme \"remplacer\" ou \"enlever\" de manière descriptive, par exemple \"la scène fait apparaître ...\" ou \"rendu dans le style de @image1\"",
             "example": "Use the first-person perspective framing of @video1 throughout, and use @audio1 as background music throughout. First-person perspective fruit tea promotional video..."
           },
           "image_urls": {
@@ -282,16 +282,26 @@
           },
           "duration": {
             "type": "integer",
-            "minimum": 4,
-            "maximum": 30,
-            "description": "Durée de la vidéo de sortie (secondes), par défaut `5` secondes\n\n**Détails :**\n- Prend en charge toute valeur entière comprise entre `4` et `30` secondes\n- La durée influe directement sur la facturation",
+            "description": "Durée de la vidéo de sortie (secondes), par défaut `5` secondes\n\n**Détails :**\n- Prend en charge toute valeur entière comprise entre `4` et `30` secondes\n- `-1` : durée automatique, le modèle choisit une durée entre `4` et `30` secondes et la facturation suit la durée réellement produite\n- La durée influe directement sur la facturation\n\nSi le prompt est classé comme tâche d'édition vidéo, seul `-1` est accepté ; un nombre de secondes explicite fait échouer la tâche plus tard, sans erreur à l'envoi",
             "default": 5,
-            "example": 10
+            "example": 10,
+            "anyOf": [
+              {
+                "enum": [
+                  -1
+                ]
+              },
+              {
+                "minimum": 4,
+                "maximum": 30
+              }
+            ]
           },
           "quality": {
             "type": "string",
-            "description": "Résolution vidéo, par défaut `720p`\n\n**Valeurs possibles :**\n- `720p` : résolution standard, valeur par défaut\n- `1080p` : résolution Ultra HD",
+            "description": "Résolution vidéo, par défaut `720p`\n\n**Valeurs possibles :**\n- `480p` : résolution inférieure, prix réduit\n- `720p` : résolution standard, valeur par défaut\n- `1080p` : résolution Ultra HD",
             "enum": [
+              "480p",
               "720p",
               "1080p"
             ],
@@ -300,14 +310,15 @@
           },
           "aspect_ratio": {
             "type": "string",
-            "description": "Rapport d'aspect de la vidéo, par défaut `16:9`\n\n**Valeurs possibles :**\n- `16:9` (paysage), `9:16` (portrait), `1:1` (carré), `4:3`, `3:4`, `21:9` (ultra-large)\n\n**Pixels correspondants par résolution :**\n\n| Rapport d’aspect | 720p | 1080p |\n|:------:|:----:|:----:|\n| 16:9 | 1280×720 | 1920×1080 |\n| 4:3 | 1112×834 | 1664×1248 |\n| 1:1 | 960×960 | 1440×1440 |\n| 3:4 | 834×1112 | 1248×1664 |\n| 9:16 | 720×1280 | 1080×1920 |\n| 21:9 | 1470×630 | 2206×946 |",
+            "description": "Rapport d'aspect de la vidéo, par défaut `16:9`\n\n**Valeurs possibles :**\n- `16:9` (paysage), `9:16` (portrait), `1:1` (carré), `4:3`, `3:4`, `21:9` (ultra-large)\n- `adaptive` : détermine en fonction de l'intention du prompt, priorité : vidéo > image > prompt\n\n**Pixels correspondants par résolution :**\n\n| Rapport d’aspect | 480p | 720p | 1080p |\n|:------:|:----:|:----:|:----:|\n| 16:9 | 854×480 | 1280×720 | 1920×1080 |\n| 4:3 | 752×560 | 1112×834 | 1664×1248 |\n| 1:1 | 640×640 | 960×960 | 1440×1440 |\n| 3:4 | 560×752 | 834×1112 | 1248×1664 |\n| 9:16 | 480×854 | 720×1280 | 1080×1920 |\n| 21:9 | 992×432 | 1470×630 | 2206×946 |\n\nSi le prompt est classé comme tâche d'édition / extension vidéo, seul `adaptive` est accepté ; un rapport fixe fait échouer la tâche plus tard, sans erreur à l'envoi",
             "enum": [
               "16:9",
               "9:16",
               "1:1",
               "4:3",
               "3:4",
-              "21:9"
+              "21:9",
+              "adaptive"
             ],
             "default": "16:9",
             "example": "16:9"
@@ -318,9 +329,15 @@
             "default": true,
             "example": true
           },
+          "content_filter": {
+            "type": "boolean",
+            "description": "Le filtrage standard est activé par défaut. La valeur `false` assouplit le filtrage et augmente le prix de 10 %. Les contenus interdits restent bloqués.",
+            "default": true,
+            "example": true
+          },
           "output_format": {
             "type": "string",
-            "description": "Format de conteneur de sortie, par défaut `mp4`\n\n**Valeurs possibles :**\n- `mp4` est le format par défaut. En `720p`, le codec H.264 assure une large compatibilité. En `1080p`, le fichier utilise le codec H.265/HEVC 10 bits. Si votre lecteur ne peut pas lire le fichier, essayez VLC ou QuickTime.\n- `mov` : H.264 + échantillonnage chroma yuv444p + audio PCM, fidélité colorimétrique supérieure, recommandé pour l'étalonnage, l'incrustation et le compositing. La lecture dans le navigateur peut ne pas fonctionner ; téléchargez le fichier et lisez-le avec VLC / mpv / ffplay. Sans frais supplémentaires",
+            "description": "Format de conteneur de sortie, par défaut `mp4`\n\n**Valeurs possibles :**\n- `mp4` est le format par défaut. En `480p` et `720p`, le codec H.264 assure une large compatibilité. En `1080p`, le fichier utilise le codec H.265/HEVC 10 bits. Si votre lecteur ne peut pas lire le fichier, essayez VLC ou QuickTime.\n- `mov` : H.264 + échantillonnage chroma yuv444p + audio PCM, fidélité colorimétrique supérieure, recommandé pour l'étalonnage, l'incrustation et le compositing. La lecture dans le navigateur peut ne pas fonctionner ; téléchargez le fichier et lisez-le avec VLC / mpv / ffplay. Sans frais supplémentaires",
             "enum": [
               "mp4",
               "mov"

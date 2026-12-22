@@ -240,7 +240,7 @@
           },
           "prompt": {
             "type": "string",
-            "description": "Indicación de texto que describe el video deseado. Admite chino e inglés, se recomienda no exceder 500 caracteres en chino. Longitud máxima del prompt: 10000 tokens\n\n**Detalles:**\n- Al hacer referencia a materiales de entrada en el prompt, use preferentemente etiquetas explícitas como `@image1`, `@video1` y `@audio1`, en lugar de depender solo de expresiones en lenguaje natural como \"imagen 1\", \"video 1\" o \"audio 1\"\n- La numeración de las etiquetas sigue el orden del array de URL correspondiente y empieza en 1: el primer elemento de `image_urls` es `@image1`, el primero de `video_urls` es `@video1` y el primero de `audio_urls` es `@audio1`\n- La numeración en lenguaje natural puede seguir siendo reconocida, pero las etiquetas explícitas establecen una correspondencia más clara entre cada material y su uso\n\n**Evite que la tarea se clasifique como edición / extensión:**\n- El tipo de tarea se deduce de la intención del prompt: expresiones como \"editar el video\", \"añadir\", \"eliminar / quitar\", \"cambiar / reemplazar\" se interpretan como edición de video; expresiones como \"extender hacia adelante / hacia atrás\" o \"continuar\" se interpretan como extensión de video\n- Una vez clasificada así, la solicitud se acepta sin error, pero la tarea puede terminar después en `failed`. La cuota retenida se devuelve, pero el tiempo de espera se pierde\n- Si realmente necesita editar o extender, use directamente `seedance-2.6-flash-video-edit` o `seedance-2.6-flash-video-extend`: los parámetros se validan al enviar la solicitud, por lo que un valor inválido devuelve un error síncrono inmediato\n- Para una generación por referencia pura, reformule palabras como \"reemplazar\" o \"quitar\" de forma descriptiva, por ejemplo \"en la escena aparece ...\" o \"presentado con el estilo de @image1\"",
+            "description": "Indicación de texto que describe el video deseado. Admite chino e inglés, se recomienda no exceder 500 caracteres en chino. Longitud máxima del prompt: 10000 tokens\n\n**Detalles:**\n- Al hacer referencia a materiales de entrada en el prompt, use preferentemente etiquetas explícitas como `@image1`, `@video1` y `@audio1`, en lugar de depender solo de expresiones en lenguaje natural como \"imagen 1\", \"video 1\" o \"audio 1\"\n- La numeración de las etiquetas sigue el orden del array de URL correspondiente y empieza en 1: el primer elemento de `image_urls` es `@image1`, el primero de `video_urls` es `@video1` y el primero de `audio_urls` es `@audio1`\n- La numeración en lenguaje natural puede seguir siendo reconocida, pero las etiquetas explícitas establecen una correspondencia más clara entre cada material y su uso\n\n**Evite que la tarea se clasifique como edición / extensión:**\n- El tipo de tarea se deduce de la intención del prompt: expresiones como \"editar el video\", \"añadir\", \"eliminar / quitar\", \"cambiar / reemplazar\" se interpretan como edición de video; expresiones como \"extender hacia adelante / hacia atrás\" o \"continuar\" se interpretan como extensión de video\n- Una vez clasificada así, `aspect_ratio` debe ser `adaptive` y, en la edición de video, `duration` debe ser `-1`; de lo contrario la solicitud se acepta sin error y la tarea termina después en `failed` (código de error `InvalidParameter.TaskTypeConstraint`). La cuota retenida se devuelve, pero el tiempo de espera se pierde\n- Si realmente necesita editar o extender, use directamente `seedance-2.6-flash-video-edit` o `seedance-2.6-flash-video-extend`: los parámetros se validan al enviar la solicitud, por lo que un valor inválido devuelve un error síncrono inmediato\n- Para una generación por referencia pura, reformule palabras como \"reemplazar\" o \"quitar\" de forma descriptiva, por ejemplo \"en la escena aparece ...\" o \"presentado con el estilo de @image1\"",
             "example": "Use the first-person perspective framing of @video1 throughout, and use @audio1 as background music throughout. First-person perspective fruit tea promotional video..."
           },
           "image_urls": {
@@ -282,16 +282,26 @@
           },
           "duration": {
             "type": "integer",
-            "minimum": 4,
-            "maximum": 30,
-            "description": "Duración del video de salida (segundos), valor predeterminado `5` segundos\n\n**Detalles:**\n- Admite cualquier valor entero entre `4` y `30` segundos\n- La duración afecta directamente a la facturación",
+            "description": "Duración del video de salida (segundos), valor predeterminado `5` segundos\n\n**Detalles:**\n- Admite cualquier valor entero entre `4` y `30` segundos\n- `-1`: duración automática, el modelo elige una duración entre `4` y `30` segundos y la facturación sigue la duración real de salida\n- La duración afecta directamente a la facturación\n\nSi el prompt se clasifica como tarea de edición de video, solo `-1` es válido; indicar segundos concretos hace que la tarea falle más tarde, sin error al enviarla",
             "default": 5,
-            "example": 10
+            "example": 10,
+            "anyOf": [
+              {
+                "enum": [
+                  -1
+                ]
+              },
+              {
+                "minimum": 4,
+                "maximum": 30
+              }
+            ]
           },
           "quality": {
             "type": "string",
-            "description": "Resolución del video, valor predeterminado `720p`\n\n**Valores opcionales:**\n- `720p`: claridad estándar, este es el valor predeterminado\n- `1080p`: claridad Ultra HD",
+            "description": "Resolución del video, valor predeterminado `720p`\n\n**Valores opcionales:**\n- `480p`: menor claridad, precio más bajo\n- `720p`: claridad estándar, este es el valor predeterminado\n- `1080p`: claridad Ultra HD",
             "enum": [
+              "480p",
               "720p",
               "1080p"
             ],
@@ -300,14 +310,15 @@
           },
           "aspect_ratio": {
             "type": "string",
-            "description": "Relación de aspecto del video, valor predeterminado `16:9`\n\n**Valores opcionales:**\n- `16:9` (horizontal), `9:16` (vertical), `1:1` (cuadrado), `4:3`, `3:4`, `21:9` (ultra ancho)\n\n**Valores de píxeles por resolución:**\n\n| Relación de aspecto | 720p | 1080p |\n|:------:|:----:|:----:|\n| 16:9 | 1280×720 | 1920×1080 |\n| 4:3 | 1112×834 | 1664×1248 |\n| 1:1 | 960×960 | 1440×1440 |\n| 3:4 | 834×1112 | 1248×1664 |\n| 9:16 | 720×1280 | 1080×1920 |\n| 21:9 | 1470×630 | 2206×946 |",
+            "description": "Relación de aspecto del video, valor predeterminado `16:9`\n\n**Valores opcionales:**\n- `16:9` (horizontal), `9:16` (vertical), `1:1` (cuadrado), `4:3`, `3:4`, `21:9` (ultra ancho)\n- `adaptive`: determina según la intención de la indicación, prioridad: video > imagen > indicación\n\n**Valores de píxeles por resolución:**\n\n| Relación de aspecto | 480p | 720p | 1080p |\n|:------:|:----:|:----:|:----:|\n| 16:9 | 854×480 | 1280×720 | 1920×1080 |\n| 4:3 | 752×560 | 1112×834 | 1664×1248 |\n| 1:1 | 640×640 | 960×960 | 1440×1440 |\n| 3:4 | 560×752 | 834×1112 | 1248×1664 |\n| 9:16 | 480×854 | 720×1280 | 1080×1920 |\n| 21:9 | 992×432 | 1470×630 | 2206×946 |\n\nSi el prompt se clasifica como tarea de edición / extensión de video, solo `adaptive` es válido; una relación fija hace que la tarea falle más tarde, sin error al enviarla",
             "enum": [
               "16:9",
               "9:16",
               "1:1",
               "4:3",
               "3:4",
-              "21:9"
+              "21:9",
+              "adaptive"
             ],
             "default": "16:9",
             "example": "16:9"
@@ -318,9 +329,15 @@
             "default": true,
             "example": true
           },
+          "content_filter": {
+            "type": "boolean",
+            "description": "El filtro de contenido estándar está activado de forma predeterminada. Con `false` se aplica un filtro menos estricto y el precio aumenta un 10 %. El contenido prohibido sigue bloqueado.",
+            "default": true,
+            "example": true
+          },
           "output_format": {
             "type": "string",
-            "description": "Formato de contenedor de salida, valor predeterminado `mp4`\n\n**Valores opcionales:**\n- `mp4` es el formato predeterminado. En `720p` usa H.264 para una mayor compatibilidad. En `1080p` usa H.265/HEVC de 10 bits. Si su reproductor no admite el archivo, pruebe con VLC o QuickTime.\n- `mov`: H.264 + submuestreo de croma yuv444p + audio PCM, con mayor fidelidad de color, recomendado para etalonaje, recorte de croma y composición. Es posible que el navegador no lo reproduzca en línea; descárguelo y reprodúzcalo con VLC / mpv / ffplay. Sin cargo adicional",
+            "description": "Formato de contenedor de salida, valor predeterminado `mp4`\n\n**Valores opcionales:**\n- `mp4` es el formato predeterminado. En `480p` y `720p` usa H.264 para una mayor compatibilidad. En `1080p` usa H.265/HEVC de 10 bits. Si su reproductor no admite el archivo, pruebe con VLC o QuickTime.\n- `mov`: H.264 + submuestreo de croma yuv444p + audio PCM, con mayor fidelidad de color, recomendado para etalonaje, recorte de croma y composición. Es posible que el navegador no lo reproduzca en línea; descárguelo y reprodúzcalo con VLC / mpv / ffplay. Sin cargo adicional",
             "enum": [
               "mp4",
               "mov"

@@ -23,7 +23,7 @@
     "/v1/videos/generations": {
       "post": {
         "summary": "Seedance 2.6 Flash Video Extend",
-        "description": "- Add new footage after the end of the input video (extension at the end only); the result is the original video followed by the new footage\n- Describe in the prompt what happens after the original video ends (e.g. \"Continue @video1: the character walks out of the frame\")\n- Input exactly 1 video to extend (required); reference images and reference audio are not supported\n- Processing is asynchronous. Use the returned task ID to [check the task status](/en/api-manual/task-management/get-task-detail).\n- Video download links are valid for 7 days. Save your video promptly.\n- In rare cases, generated results are delivered via official original links, which may expire in less than 7 days. Download and save them promptly.\n\n**Currently unsupported** — Enabling draft mode (`draft: true`) returns an HTTP 400 parameter error.",
+        "description": "- Extend an input video forward or backward\n- The result contains only the new footage, not the original video\n- Prompt must state the extension intent (e.g. \"Extend @video1 backward, the character walks out of the frame\")\n- Input the video to extend (required) + optional reference images (0–10) + reference videos (up to 5 in total) + reference audio (0–5)\n- Processing is asynchronous. Use the returned task ID to [check the task status](/en/api-manual/task-management/get-task-detail).\n- Video download links are valid for 7 days. Save your video promptly.\n- In rare cases, generated results are delivered via official original links, which may expire in less than 7 days. Download and save them promptly.\n\n**Currently unsupported** — Enabling draft mode (`draft: true`) returns an HTTP 400 parameter error.",
         "operationId": "createSeedance26FlashVideoExtend",
         "tags": [
           "Video Generation"
@@ -37,16 +37,28 @@
               },
               "examples": {
                 "extend_backward": {
-                  "summary": "Extend video (custom duration)",
+                  "summary": "Extend video backward (custom duration)",
                   "value": {
                     "model": "seedance-2.6-flash-video-extend",
-                    "prompt": "Continue @video1: the character walks out of the frame, the camera slowly pulls back to reveal the empty street",
+                    "prompt": "Extend @video1 backward: the character walks out of the frame, the camera slowly pulls back to reveal the empty street",
                     "video_urls": [
                       "https://example.com/original.mp4"
                     ],
                     "duration": 12,
                     "quality": "720p",
                     "generate_audio": true
+                  }
+                },
+                "extend_forward": {
+                  "summary": "Extend video forward (automatic duration)",
+                  "value": {
+                    "model": "seedance-2.6-flash-video-extend",
+                    "prompt": "Extend @video1 forward: the character keeps walking into the sunset as the light gradually fades",
+                    "video_urls": [
+                      "https://example.com/original.mp4"
+                    ],
+                    "duration": -1,
+                    "quality": "720p"
                   }
                 }
               }
@@ -201,34 +213,69 @@
           },
           "prompt": {
             "type": "string",
-            "description": "Text prompt describing the desired extension. Supports both Chinese and English, recommended no more than 500 characters for Chinese. Maximum prompt length: 10000 tokens\n\n**Details:**\n- Describe what happens after the original video ends (action, camera movement, sound), e.g., \"Continue @video1: the character walks out of the frame\"",
-            "example": "Continue @video1: the character walks out of the frame, the camera slowly pulls back to reveal the empty street"
+            "description": "Text prompt describing the desired extension. Supports both Chinese and English, recommended no more than 500 characters for Chinese. Maximum prompt length: 10000 tokens\n\n**Details:**\n- The prompt must state the extension intent, e.g., \"Extend @video1 backward, the character walks out of the frame\"\n- You can use natural language to specify the purpose of each material, e.g., \"extend @video1 forward following the style of @image1\"\n- The model will automatically understand the correspondence between material numbers and their intended uses",
+            "example": "Extend @video1 backward: the character walks out of the frame, the camera slowly pulls back to reveal the empty street"
           },
           "video_urls": {
             "type": "array",
-            "description": "Input video URL array, **required; exactly 1 video**\n\n**Requirement:** Exactly 1 video is required — the video to extend.\n\n**Role description:**\n\n| Media Type | Role | Typical Usage |\n|---------|------|----------|\n| Video | `reference_video` | The video to extend |\n\n**Video requirements:**\n- Supported formats: `.mp4`, `.mov`\n- Resolution: 480p, 720p, 1080p, 4K\n- Video duration: `2` ~ `30` seconds, exactly 1 video\n- Aspect ratio (width/height): `0.4` ~ `2.5`\n- Width/height pixels: `300` ~ `6000` px\n- Frame pixels (width × height): `409,600` ~ `8,295,044` (e.g., 640×640 ~ 3326×2494)\n- Max size per video: `200MB`\n- Frame rate: `24` ~ `60` FPS\n- Total request body size must not exceed `64MB`\n- Specific codec, resolution, and other media validity checks are performed by the model\n- Using video references will increase costs (input video duration is counted in billing)\n- Video URLs must be directly accessible by the server\n\n**Media sources** — Use publicly accessible HTTP(S) URLs.",
+            "description": "Input video URL array, **required; 1–5 videos**\n\n**Requirement:** At least 1 video required — the video to extend. The first video is the video being extended; additional videos serve as references.\n\n**Role description:**\n\n| Media Type | Role | Typical Usage |\n|---------|------|----------|\n| Video | `reference_video` | The video to extend (first video), camera movement or motion reference (additional videos) |\n\n**Video requirements:**\n- Supported formats: `.mp4`, `.mov`\n- Resolution: 480p, 720p, 1080p, 4K\n- Duration per video: `2` ~ `30` seconds, max 5 videos, total duration of all videos ≤ `30` seconds\n- Aspect ratio (width/height): `0.4` ~ `2.5`\n- Width/height pixels: `300` ~ `6000` px\n- Frame pixels (width × height): `409,600` ~ `8,295,044` (e.g., 640×640 ~ 3326×2494)\n- Max size per video: `200MB`\n- Frame rate: `24` ~ `60` FPS\n- Total request body size must not exceed `64MB`\n- Specific codec, resolution, and other media validity checks are performed by the model\n- Using video references will increase costs (input video duration is counted in billing)\n- Video URLs must be directly accessible by the server\n\n**Media sources** — Use publicly accessible HTTP(S) URLs.",
             "items": {
               "type": "string",
               "format": "uri"
             },
             "minItems": 1,
-            "maxItems": 1,
+            "maxItems": 5,
             "example": [
               "https://example.com/original.mp4"
             ]
           },
+          "image_urls": {
+            "type": "array",
+            "description": "Reference image URL array, **optional; 1–10 images when provided**\n\n**Requirement:** `video_urls` is required for this model; images are optional supplementary references.\n\n**Role description:**\n\n| Media Type | Role | Typical Usage |\n|---------|------|----------|\n| Image | `reference_image` | Style reference, product image, scene reference (specified via prompt) |\n\n**Image requirements:**\n- Supported formats: `.jpeg`, `.png`, `.webp`\n- Aspect ratio (width/height): `0.4` ~ `2.5`\n- Width/height pixels: `300` ~ `6000` px\n- Max size per image: `30MB`\n- Total request body size must not exceed `64MB`\n- Image URLs must be directly accessible by the server\n\n**Media sources** — Use publicly accessible HTTP(S) URLs.",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            },
+            "maxItems": 10,
+            "example": [
+              "https://example.com/ref1.jpg",
+              "https://example.com/ref2.jpg"
+            ]
+          },
+          "audio_urls": {
+            "type": "array",
+            "description": "Reference audio URL array, **optional; 1–5 clips when provided**\n\n**Requirement:** `video_urls` is required for this model; audio clips are optional supplementary references.\n\n**Role description:**\n\n| Media Type | Role | Typical Usage |\n|---------|------|----------|\n| Audio | `reference_audio` | Background music, sound effects, voice/dialogue reference |\n\n**Audio requirements:**\n- Supported formats: `.wav`, `.mp3`\n- Duration per clip: `2` ~ `30` seconds, max 5 clips, total duration of all audio ≤ `30` seconds\n- Max size per clip: `15MB`\n- Total request body size must not exceed `64MB`\n- Audio URLs must be directly accessible by the server\n\n**Media sources** — Use publicly accessible HTTP(S) URLs.",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            },
+            "maxItems": 5,
+            "example": [
+              "https://example.com/bgm.mp3"
+            ]
+          },
           "duration": {
             "type": "integer",
-            "minimum": 4,
-            "maximum": 30,
-            "description": "Length of the new footage to add (seconds), defaults to `5` seconds\n\n**Details:**\n- Supports any integer value between `4`–`30` seconds\n- The result is the original video followed by the new footage, so its total length is about the input video length plus this value\n- Duration directly affects billing",
+            "description": "Length of the new footage to add (seconds), defaults to `5` seconds\n\n**Details:**\n- Supports any integer value between `4`–`30` seconds\n- `-1`: automatic duration, settled by actual output length\n- Duration directly affects billing",
             "default": 5,
-            "example": 12
+            "example": 12,
+            "anyOf": [
+              {
+                "enum": [
+                  -1
+                ]
+              },
+              {
+                "minimum": 4,
+                "maximum": 30
+              }
+            ]
           },
           "quality": {
             "type": "string",
-            "description": "Video resolution, defaults to `720p`\n\n**Options:**\n- `720p`: Standard clarity, this is the default\n- `1080p`: Ultra HD clarity",
+            "description": "Video resolution, defaults to `720p`\n\n**Options:**\n- `480p`: Lower clarity, lower cost\n- `720p`: Standard clarity, this is the default\n- `1080p`: Ultra HD clarity",
             "enum": [
+              "480p",
               "720p",
               "1080p"
             ],
@@ -237,7 +284,7 @@
           },
           "aspect_ratio": {
             "type": "string",
-            "description": "Video aspect ratio, defaults to `adaptive`\n\n**Options:**\n- `adaptive`: the output ratio follows the input video, the only value this model accepts\n- Fixed ratios such as `16:9` or `9:16` are rejected",
+            "description": "Video aspect ratio, defaults to `adaptive`\n\n**Options:**\n- `adaptive`: the output ratio follows the first input video, the only value this model accepts\n- Fixed ratios such as `16:9` or `9:16` are rejected",
             "enum": [
               "adaptive"
             ],
@@ -250,11 +297,18 @@
             "default": true,
             "example": true
           },
+          "content_filter": {
+            "type": "boolean",
+            "description": "Standard content filtering is enabled by default. Setting this to `false` relaxes filtering and increases the price by 10%. Prohibited content remains blocked.",
+            "default": true,
+            "example": true
+          },
           "output_format": {
             "type": "string",
-            "description": "Output container format, defaults to `mp4`\n\n**Options:**\n- `mp4` is the default. At `720p`, it uses H.264 for broad compatibility. At `1080p`, it uses 10-bit H.265/HEVC. If your player cannot play the file, try VLC or QuickTime.",
+            "description": "Output container format, defaults to `mp4`\n\n**Options:**\n- `mp4` is the default. At `480p` and `720p`, it uses H.264 for broad compatibility. At `1080p`, it uses 10-bit H.265/HEVC. If your player cannot play the file, try VLC or QuickTime.\n- `mov`: H.264 + yuv444p chroma sampling + PCM audio for higher color fidelity, recommended for color grading, keying and compositing workflows. Browser inline playback may not support it; download and play with VLC / mpv / ffplay. No extra charge",
             "enum": [
-              "mp4"
+              "mp4",
+              "mov"
             ],
             "default": "mp4",
             "example": "mp4"
